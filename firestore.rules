@@ -1,0 +1,522 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PHASE 3: GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Zero-lookup admin check (safe inside allow list)
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'brucealmaden@gmail.com';
+    }
+
+    // Full admin check for single-document operations & writes
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isPageantOwner(pageantId) {
+      return isVerified() && get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // PHASE 2 & 4: VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'title', 'avatar', 'judgeNumber', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'judge', 'auditor', 'emcee', 'user']
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 10))
+        && (!('judgeNumber' in data) || (data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidPageantEvent(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'eventName', 'activeSegmentId', 'currentPhase',
+          'rankingSystem', 'allowSelfUnlocking', 'auditorCertified', 'judgeCount',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'eventName', 'edition', 'venue', 'date', 'hostCity',
+          'sanctioningBody', 'activeSegmentId', 'currentPhase', 'rankingSystem',
+          'allowSelfUnlocking', 'auditorCertified', 'auditorSignature',
+          'auditorCertifiedAt', 'organizerSignature', 'judgeCount', 'isPublished',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 120
+        && (!('edition' in data) || (data.edition is string && data.edition.size() <= 120))
+        && (!('venue' in data) || (data.venue is string && data.venue.size() <= 150))
+        && (!('date' in data) || (data.date is string && data.date.size() <= 60))
+        && (!('hostCity' in data) || (data.hostCity is string && data.hostCity.size() <= 100))
+        && (!('sanctioningBody' in data) || (data.sanctioningBody is string && data.sanctioningBody.size() <= 160))
+        && data.activeSegmentId is string && data.activeSegmentId.size() >= 1 && data.activeSegmentId.size() <= 64
+        && data.currentPhase in ['preliminaries', 'top10', 'top5', 'final_coronation']
+        && data.rankingSystem in ['weighted_average', 'olympic_drop_high_low', 'raw_total', 'rank_points']
+        && data.allowSelfUnlocking is bool
+        && data.auditorCertified is bool
+        && (!('auditorSignature' in data) || (data.auditorSignature is string && data.auditorSignature.size() <= 50000))
+        && (!('auditorCertifiedAt' in data) || (data.auditorCertifiedAt is string && data.auditorCertifiedAt.size() <= 64))
+        && (!('organizerSignature' in data) || (data.organizerSignature is string && data.organizerSignature.size() <= 50000))
+        && data.judgeCount is number && data.judgeCount >= 1 && data.judgeCount <= 7
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJudgeSeat(data) {
+      return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'name', 'judgeNumber', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'title', 'judgeNumber', 'avatar', 'pin', 'isPublished', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.pageantId)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7
+        && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 10))
+        && (!('pin' in data) || (data.pin is string && data.pin.size() <= 16))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSegment(data) {
+      return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'name', 'weight', 'isLocked', 'phase', 'criteria', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'subtitle', 'weight', 'isLocked', 'phase', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.pageantId)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 200))
+        && data.weight is number && data.weight >= 0 && data.weight <= 100
+        && data.isLocked is bool
+        && data.phase in ['preliminaries', 'top10', 'top5', 'final_coronation']
+        && (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 50))
+        && (!('applicableContestantCount' in data) || (data.applicableContestantCount is number && data.applicableContestantCount >= 1 && data.applicableContestantCount <= 200))
+        && data.criteria is list && data.criteria.size() >= 1 && data.criteria.size() <= 10 && data.criteria[0] is map
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestant(data) {
+      return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'number', 'name', 'representing', 'age', 'status', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'pageantId', 'ownerId', 'number', 'name', 'representing', 'age',
+          'height', 'hometown', 'advocacy', 'photoUrl', 'status', 'specialAwards',
+          'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.pageantId)
+        && isValidId(data.ownerId)
+        && data.number is number && data.number >= 1 && data.number <= 999
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.representing is string && data.representing.size() >= 1 && data.representing.size() <= 120
+        && data.age is number && data.age >= 15 && data.age <= 99
+        && (!('height' in data) || (data.height is string && data.height.size() <= 20))
+        && (!('hometown' in data) || (data.hometown is string && data.hometown.size() <= 120))
+        && (!('advocacy' in data) || (data.advocacy is string && data.advocacy.size() <= 500))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048))
+        && data.status in ['active', 'semi_finalist', 'finalist', 'eliminated', 'crowned_winner']
+        && (!('specialAwards' in data) || (
+          data.specialAwards is list
+          && data.specialAwards.size() <= 10
+          && (data.specialAwards.size() == 0 || data.specialAwards[0] is string)
+        ))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScoreEntry(data) {
+      return data.keys().hasAll([
+          'id', 'pageantId', 'ownerId', 'authorUid', 'judgeId', 'judgeName',
+          'judgeNumber', 'contestantId', 'segmentId', 'scores', 'totalScore',
+          'submittedAt', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'pageantId', 'ownerId', 'authorUid', 'judgeId', 'judgeName',
+          'judgeNumber', 'contestantId', 'segmentId', 'scores', 'totalScore',
+          'remarks', 'submittedAt', 'status', 'digitalSignature',
+          'signatureTimestamp', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.pageantId)
+        && isValidId(data.ownerId)
+        && isValidId(data.authorUid)
+        && data.judgeId is string && data.judgeId.size() >= 1 && data.judgeId.size() <= 64
+        && data.judgeName is string && data.judgeName.size() >= 1 && data.judgeName.size() <= 120
+        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7
+        && isValidId(data.contestantId)
+        && isValidId(data.segmentId)
+        && data.scores is map && data.scores.size() <= 15
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 1000))
+        && data.submittedAt is string && data.submittedAt.size() >= 1 && data.submittedAt.size() <= 64
+        && data.status in ['draft', 'submitted', 'verified']
+        && (!('digitalSignature' in data) || (data.digitalSignature is string && data.digitalSignature.size() <= 50000))
+        && (!('signatureTimestamp' in data) || (data.signatureTimestamp is string && data.signatureTimestamp.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLogEntry(data) {
+      return data.keys().hasAll([
+          'id', 'pageantId', 'ownerId', 'authorUid', 'timestamp',
+          'userId', 'userName', 'userRole', 'action', 'details', 'hash', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'pageantId', 'ownerId', 'authorUid', 'timestamp',
+          'userId', 'userName', 'userRole', 'action', 'details', 'hash', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.pageantId)
+        && isValidId(data.ownerId)
+        && isValidId(data.authorUid)
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userRole in ['admin', 'judge', 'auditor', 'emcee', 'user']
+        && data.action in [
+          'JUDGE_LOGIN', 'SCORE_SUBMITTED', 'SCORE_MODIFIED', 'AUDITOR_OVERRIDE',
+          'SEGMENT_LOCKED', 'SEGMENT_UNLOCKED', 'RANKING_SYSTEM_CHANGED',
+          'PHASE_ADVANCED', 'AUDITOR_CERTIFIED', 'OFFLINE_SYNC_EXECUTED',
+          'REPORT_EXPORTED', 'PAGEANT_CONFIG_UPDATED', 'JUDGES_CONFIG_UPDATED',
+          'CONTESTANT_ADDED', 'CONTESTANT_UPDATED', 'CONTESTANT_DELETED'
+        ]
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 1000
+        && data.hash is string && data.hash.size() >= 1 && data.hash.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTIONS
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerified() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && (isAdmin() || incoming().role == 'user')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatar', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isVerified()
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isVerified()
+          && (isOwner(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && docId == 'info' && isAdmin();
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(userId)
+        && isBootstrappedAdmin()
+        && isValidAdminMarker(incoming())
+        && incoming().uid == userId
+        && incoming().grantedAt == request.time;
+      allow delete: if isValidId(userId) && isBootstrappedAdmin();
+    }
+
+    match /pageants/{pageantId} {
+      allow get: if isValidId(pageantId)
+        && isVerified()
+        && (resource == null || isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+      allow list: if isVerified()
+        && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+      allow create: if isValidId(pageantId)
+        && isVerified()
+        && isValidPageantEvent(incoming())
+        && incoming().id == pageantId
+        && (isAdmin() || incoming().ownerId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pageantId)
+        && isVerified()
+        && isValidPageantEvent(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'eventName', 'edition', 'venue', 'date', 'hostCity', 'sanctioningBody',
+          'activeSegmentId', 'currentPhase', 'rankingSystem', 'allowSelfUnlocking',
+          'auditorCertified', 'auditorSignature', 'auditorCertifiedAt', 'organizerSignature',
+          'judgeCount', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(pageantId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      match /judges/{judgeId} {
+        allow get: if isValidId(pageantId) && isValidId(judgeId)
+          && isVerified()
+          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow list: if isValidId(pageantId)
+          && isVerified()
+          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow create: if isValidId(pageantId) && isValidId(judgeId)
+          && isVerified()
+          && isValidJudgeSeat(incoming())
+          && exists(/databases/$(database)/documents/pageants/$(pageantId))
+          && incoming().id == judgeId
+          && incoming().pageantId == pageantId
+          && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(pageantId) && isValidId(judgeId)
+          && isVerified()
+          && isValidJudgeSeat(incoming())
+          && incoming().id == existing().id
+          && incoming().pageantId == existing().pageantId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'title', 'judgeNumber', 'avatar', 'pin', 'isPublished', 'updatedAt'
+          ]);
+        allow delete: if isValidId(pageantId) && isValidId(judgeId)
+          && isVerified()
+          && (isAdmin() || isPageantOwner(pageantId));
+      }
+
+      match /segments/{segmentId} {
+        allow get: if isValidId(pageantId) && isValidId(segmentId)
+          && isVerified()
+          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow list: if isValidId(pageantId)
+          && isVerified()
+          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow create: if isValidId(pageantId) && isValidId(segmentId)
+          && isVerified()
+          && isValidSegment(incoming())
+          && exists(/databases/$(database)/documents/pageants/$(pageantId))
+          && incoming().id == segmentId
+          && incoming().pageantId == pageantId
+          && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(pageantId) && isValidId(segmentId)
+          && isVerified()
+          && isValidSegment(incoming())
+          && incoming().id == existing().id
+          && incoming().pageantId == existing().pageantId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'subtitle', 'weight', 'isLocked', 'phase', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'updatedAt'
+          ]);
+        allow delete: if isValidId(pageantId) && isValidId(segmentId)
+          && isVerified()
+          && (isAdmin() || isPageantOwner(pageantId));
+      }
+
+      match /contestants/{contestantId} {
+        allow get: if isValidId(pageantId) && isValidId(contestantId)
+          && isVerified()
+          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow list: if isValidId(pageantId)
+          && isVerified()
+          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        allow create: if isValidId(pageantId) && isValidId(contestantId)
+          && isVerified()
+          && isValidContestant(incoming())
+          && exists(/databases/$(database)/documents/pageants/$(pageantId))
+          && incoming().id == contestantId
+          && incoming().pageantId == pageantId
+          && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(pageantId) && isValidId(contestantId)
+          && isVerified()
+          && isValidContestant(incoming())
+          && incoming().id == existing().id
+          && incoming().pageantId == existing().pageantId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isPageantOwner(pageantId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'number', 'name', 'representing', 'age', 'height', 'hometown',
+            'advocacy', 'photoUrl', 'status', 'specialAwards', 'isPublished', 'updatedAt'
+          ]);
+        allow delete: if isValidId(pageantId) && isValidId(contestantId)
+          && isVerified()
+          && (isAdmin() || isPageantOwner(pageantId));
+      }
+
+      match /scores/{scoreId} {
+        allow get: if isValidId(pageantId) && isValidId(scoreId)
+          && isVerified()
+          && (
+            isAdmin()
+            || existing().authorUid == request.auth.uid
+            || existing().ownerId == request.auth.uid
+            || existing().status in ['submitted', 'verified']
+          );
+        allow list: if isValidId(pageantId)
+          && isVerified()
+          && (
+            isBootstrappedAdmin()
+            || existing().authorUid == request.auth.uid
+            || existing().ownerId == request.auth.uid
+            || existing().status in ['submitted', 'verified']
+          );
+        allow create: if isValidId(pageantId) && isValidId(scoreId)
+          && isVerified()
+          && isValidScoreEntry(incoming())
+          && exists(/databases/$(database)/documents/pageants/$(pageantId))
+          && exists(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId))
+          && exists(/databases/$(database)/documents/pageants/$(pageantId)/contestants/$(incoming().contestantId))
+          && incoming().id == scoreId
+          && incoming().pageantId == pageantId
+          && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId)).data.isLocked == false
+              && incoming().status in ['draft', 'submitted']
+            )
+          );
+        allow update: if isValidId(pageantId) && isValidId(scoreId)
+          && isVerified()
+          && isValidScoreEntry(incoming())
+          && incoming().id == existing().id
+          && incoming().pageantId == existing().pageantId
+          && incoming().ownerId == existing().ownerId
+          && incoming().authorUid == existing().authorUid
+          && incoming().judgeId == existing().judgeId
+          && incoming().contestantId == existing().contestantId
+          && incoming().segmentId == existing().segmentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              existing().authorUid == request.auth.uid
+              && existing().status != 'verified'
+              && get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(existing().segmentId)).data.isLocked == false
+              && incoming().status in ['draft', 'submitted']
+            )
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'scores', 'totalScore', 'remarks', 'submittedAt', 'status',
+            'digitalSignature', 'signatureTimestamp', 'updatedAt'
+          ]);
+        allow delete: if isValidId(pageantId) && isValidId(scoreId)
+          && isVerified()
+          && (isAdmin() || isPageantOwner(pageantId));
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(pageantId) && isValidId(logId)
+          && isVerified()
+          && (isAdmin() || existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(pageantId)
+          && isVerified()
+          && (isBootstrappedAdmin() || existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid);
+        allow create: if isValidId(pageantId) && isValidId(logId)
+          && isVerified()
+          && isValidAuditLogEntry(incoming())
+          && exists(/databases/$(database)/documents/pageants/$(pageantId))
+          && incoming().id == logId
+          && incoming().pageantId == pageantId
+          && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

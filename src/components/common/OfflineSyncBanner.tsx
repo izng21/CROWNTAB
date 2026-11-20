@@ -5,6 +5,8 @@ import { sounds } from '../../utils/soundEffects';
 
 export const OfflineSyncBanner: React.FC = () => {
   const {
+    authUser,
+    cloudSyncEnabled,
     isOnline,
     isSimulatedOffline,
     setIsSimulatedOffline,
@@ -40,7 +42,11 @@ export const OfflineSyncBanner: React.FC = () => {
             {isOnline ? (
               <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
                 <Wifi className="w-3.5 h-3.5" />
-                <span>Live Cloud Sync Active</span>
+                <span>
+                  {cloudSyncEnabled
+                    ? `Firestore Cloud Sync Active (${authUser?.email || 'Authenticated'})`
+                    : 'Local Preview Sync Active'}
+                </span>
               </span>
             ) : (
               <span className="flex items-center gap-1.5 text-amber-400 font-semibold animate-pulse">
@@ -50,7 +56,9 @@ export const OfflineSyncBanner: React.FC = () => {
             )}
             <span className="text-slate-500" aria-hidden="true">·</span>
             <span className="text-slate-400 hidden sm:inline">
-              Ballots encrypted locally in secure storage
+              {cloudSyncEnabled
+                ? 'Real-time multi-device Firestore persistence with offline cache'
+                : 'Ballots stored locally in browser storage'}
             </span>
           </div>
 

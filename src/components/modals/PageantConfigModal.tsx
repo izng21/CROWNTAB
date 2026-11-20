@@ -56,6 +56,17 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
   // Status feedback
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setEventName(eventConfig.eventName);
+      setEdition(eventConfig.edition);
+      setVenue(eventConfig.venue);
+      setDate(eventConfig.date);
+      setHostCity(eventConfig.hostCity);
+      setSanctioningBody(eventConfig.sanctioningBody);
+    }
+  }, [isOpen, eventConfig]);
+
   if (!isOpen) return null;
 
   const currentJudgeCount = eventConfig.judgeCount || 5;

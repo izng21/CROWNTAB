@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { usePageant } from '../../context/PageantContext';
-import { Crown, User, Volume2, VolumeX, RefreshCw, Settings } from 'lucide-react';
+import { Crown, User, Volume2, VolumeX, RefreshCw, Settings, LogIn, LogOut } from 'lucide-react';
 import { RoleSwitchModal } from '../modals/RoleSwitchModal';
 import { PageantConfigModal } from '../modals/PageantConfigModal';
 import { sounds } from '../../utils/soundEffects';
 
 export const HeaderNav: React.FC = () => {
   const {
+    authUser,
+    signInWithGoogle,
+    signOutUser,
     currentUser,
     setCurrentUser,
     users,
@@ -150,6 +153,34 @@ export const HeaderNav: React.FC = () => {
                 </div>
               </div>
             </button>
+
+            {/* Firebase Auth Action */}
+            {authUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  void signOutUser();
+                }}
+                title={`Signed in as ${authUser.email || authUser.displayName}. Click to sign out.`}
+                className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-slate-900 border border-slate-800/80 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  void signInWithGoogle();
+                }}
+                title="Sign in with Google to enable Cloud Firestore sync"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden md:inline">Cloud Sign In</span>
+              </button>
+            )}
           </div>
         </div>
 

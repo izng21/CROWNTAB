@@ -1,0 +1,668 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public role and identity profile for pageant operators, judges, auditors, and hosts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Operator display name",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned RBAC role",
+          "enum": ["admin", "judge", "auditor", "emcee", "user"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Official title or judge credentials",
+          "maxLength": 120
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Short initials for avatar badge",
+          "maxLength": 10
+        },
+        "judgeNumber": {
+          "type": "number",
+          "description": "Assigned judge seat number (1-7)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document containing user email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address",
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Admin role assignment document keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "PageantEvent": {
+      "title": "PageantEvent",
+      "description": "Master pageant event configuration and tabulation governance state.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "edition": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "venue": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "hostCity": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sanctioningBody": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "activeSegmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "currentPhase": {
+          "type": "string",
+          "enum": ["preliminaries", "top10", "top5", "final_coronation"]
+        },
+        "rankingSystem": {
+          "type": "string",
+          "enum": ["weighted_average", "olympic_drop_high_low", "raw_total", "rank_points"]
+        },
+        "allowSelfUnlocking": {
+          "type": "boolean"
+        },
+        "auditorCertified": {
+          "type": "boolean"
+        },
+        "auditorSignature": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "auditorCertifiedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "organizerSignature": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "judgeCount": {
+          "type": "number"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "eventName",
+        "activeSegmentId",
+        "currentPhase",
+        "rankingSystem",
+        "allowSelfUnlocking",
+        "auditorCertified",
+        "judgeCount",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JudgeSeat": {
+      "title": "JudgeSeat",
+      "description": "Configured judge seat on the pageant board (1 to 7 seats).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "judgeNumber": {
+          "type": "number"
+        },
+        "avatar": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "pin": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "pageantId", "ownerId", "name", "judgeNumber", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Segment": {
+      "title": "Segment",
+      "description": "Pageant competition segment and criteria configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "weight": {
+          "type": "number"
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["preliminaries", "top10", "top5", "final_coronation"]
+        },
+        "order": {
+          "type": "number"
+        },
+        "applicableContestantCount": {
+          "type": "number"
+        },
+        "criteria": {
+          "type": "array",
+          "description": "Bounded list of criteria maps (max 10)"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pageantId",
+        "ownerId",
+        "name",
+        "weight",
+        "isLocked",
+        "phase",
+        "criteria",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Contestant": {
+      "title": "Contestant",
+      "description": "Registered pageant candidate profile and status.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "number": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "representing": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "age": {
+          "type": "number"
+        },
+        "height": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "hometown": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "advocacy": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "semi_finalist", "finalist", "eliminated", "crowned_winner"]
+        },
+        "specialAwards": {
+          "type": "array",
+          "description": "Bounded list of special award strings (max 10)"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pageantId",
+        "ownerId",
+        "number",
+        "name",
+        "representing",
+        "age",
+        "status",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScoreEntry": {
+      "title": "ScoreEntry",
+      "description": "Digitally signed judge ballot for a contestant in a specific segment.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "judgeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "judgeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "judgeNumber": {
+          "type": "number"
+        },
+        "contestantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "segmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scores": {
+          "type": "object",
+          "description": "Map of criterionId to numeric score"
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "remarks": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "submittedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "submitted", "verified"]
+        },
+        "digitalSignature": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "signatureTimestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pageantId",
+        "ownerId",
+        "authorUid",
+        "judgeId",
+        "judgeName",
+        "judgeNumber",
+        "contestantId",
+        "segmentId",
+        "scores",
+        "totalScore",
+        "submittedAt",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only tamper-evident audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "userRole": {
+          "type": "string",
+          "enum": ["admin", "judge", "auditor", "emcee", "user"]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "JUDGE_LOGIN",
+            "SCORE_SUBMITTED",
+            "SCORE_MODIFIED",
+            "AUDITOR_OVERRIDE",
+            "SEGMENT_LOCKED",
+            "SEGMENT_UNLOCKED",
+            "RANKING_SYSTEM_CHANGED",
+            "PHASE_ADVANCED",
+            "AUDITOR_CERTIFIED",
+            "OFFLINE_SYNC_EXECUTED",
+            "REPORT_EXPORTED",
+            "PAGEANT_CONFIG_UPDATED",
+            "JUDGES_CONFIG_UPDATED",
+            "CONTESTANT_ADDED",
+            "CONTESTANT_UPDATED",
+            "CONTESTANT_DELETED"
+          ]
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pageantId",
+        "ownerId",
+        "authorUid",
+        "timestamp",
+        "userId",
+        "userName",
+        "userRole",
+        "action",
+        "details",
+        "hash",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public role profile for authenticated staff/users (no PII)."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document containing the user's email address."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Database-backed admin allowlist marker documents."
+    },
+    "/pageants/{pageantId}": {
+      "schema": { "$ref": "#/entities/PageantEvent" },
+      "description": "Top-level pageant event configuration documents."
+    },
+    "/pageants/{pageantId}/judges/{judgeId}": {
+      "schema": { "$ref": "#/entities/JudgeSeat" },
+      "description": "Configured board of judges seats for the pageant."
+    },
+    "/pageants/{pageantId}/segments/{segmentId}": {
+      "schema": { "$ref": "#/entities/Segment" },
+      "description": "Competition segments and scoring criteria."
+    },
+    "/pageants/{pageantId}/contestants/{contestantId}": {
+      "schema": { "$ref": "#/entities/Contestant" },
+      "description": "Registered pageant contestants."
+    },
+    "/pageants/{pageantId}/scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/ScoreEntry" },
+      "description": "Digitally signed judge scoring ballots."
+    },
+    "/pageants/{pageantId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable chronological audit trail logs."
+    }
+  }
+}
