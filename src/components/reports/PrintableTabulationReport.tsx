@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { usePageant } from '../../context/PageantContext';
 import { Printer, Download, Crown, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ContestantDivision, TabulationSummaryRow } from '../../types/pageant';
 import { exportTabulationCSV, triggerPrintReport } from '../../utils/exportUtils';
 import { sounds } from '../../utils/soundEffects';
 
@@ -10,8 +11,21 @@ export const PrintableTabulationReport: React.FC = () => {
     contestants,
     segments,
     judges,
-    tabulationRankings
+    femaleRankings,
+    maleRankings
   } = usePageant();
+
+  const [reportScope, setReportScope] = useState<'both' | ContestantDivision>('both');
+
+  const sections: { division: ContestantDivision; label: string; rows: TabulationSummaryRow[] }[] =
+    reportScope === 'female'
+      ? [{ division: 'female', label: 'Female Division', rows: femaleRankings }]
+      : reportScope === 'male'
+      ? [{ division: 'male', label: 'Male Division', rows: maleRankings }]
+      : [
+          { division: 'female', label: 'Female Division', rows: femaleRankings },
+          { division: 'male', label: 'Male Division', rows: maleRankings }
+        ];
 
   const handlePrint = () => {
     sounds.playTap();
@@ -20,7 +34,14 @@ export const PrintableTabulationReport: React.FC = () => {
 
   const handleExportCSV = () => {
     sounds.playTap();
-    exportTabulationCSV(eventConfig, contestants, segments, judges, tabulationRankings);
+    if (reportScope === 'both') {
+      exportTabulationCSV(eventConfig, contestants, segments, judges, [...femaleRankings, ...maleRankings], 'All Divisions');
+    } else {
+      const targetRows = reportScope === 'male' ? maleRankings : femaleRankings;
+      const targetLabel = reportScope === 'male' ? 'Male Division' : 'Female Division';
+      const targetContestants = contestants.filter((c) => (c.division || 'female') === reportScope);
+      exportTabulationCSV(eventConfig, targetContestants, segments, judges, targetRows, targetLabel);
+    }
   };
 
   return (
@@ -39,7 +60,32 @@ export const PrintableTabulationReport: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+            {(
+              [
+                { key: 'both', label: 'Both Divisions' },
+                { key: 'female', label: `Female (${femaleRankings.length})` },
+                { key: 'male', label: `Male (${maleRankings.length})` }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  sounds.playTap();
+                  setReportScope(opt.key);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                  reportScope === opt.key
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={handleExportCSV}
@@ -94,54 +140,81 @@ export const PrintableTabulationReport: React.FC = () => {
           </div>
         </div>
 
-        {/* Master Tabulation Sheet Table */}
-        <div className="overflow-x-auto mb-8">
-          <table className="w-full text-left text-xs border border-[#471220]/25">
-            <thead className="bg-[#f5eaec]/70 text-[#2c0a13] uppercase font-mono text-[10px] border-b border-[#471220]/25">
-              <tr>
-                <th className="p-2.5 border-r border-[#471220]/20 text-center">Rank</th>
-                <th className="p-2.5 border-r border-[#471220]/20 text-center">No.</th>
-                <th className="p-2.5 border-r border-[#471220]/20">Candidate Name</th>
-                <th className="p-2.5 border-r border-[#471220]/20">Representing</th>
-                {segments.map((s) => (
-                  <th key={s.id} className="p-2.5 border-r border-[#471220]/20 text-right whitespace-nowrap">
-                    {s.name} ({s.weight}%)
-                  </th>
-                ))}
-                <th className="p-2.5 text-right font-bold text-[#1c060c]">Final Score</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#471220]/20 font-sans">
-              {tabulationRankings.map((row) => (
-                <tr key={row.contestant.id} className={row.currentRank <= 3 ? 'bg-amber-50/70 font-medium' : ''}>
-                  <td className="p-2.5 border-r border-[#471220]/20 text-center font-mono font-bold text-[#2c0a13]">
-                    {row.currentRank}
-                    {row.currentRank === 1 && ' 👑'}
-                  </td>
-                  <td className="p-2.5 border-r border-[#471220]/20 text-center font-mono font-bold text-amber-800">
-                    #{row.contestant.number}
-                  </td>
-                  <td className="p-2.5 border-r border-[#471220]/20 font-semibold text-[#1c060c]">
-                    {row.contestant.name}
-                  </td>
-                  <td className="p-2.5 border-r border-[#471220]/20 text-[#6b1e32]">
-                    {row.contestant.representing}
-                  </td>
-                  {segments.map((s) => {
-                    const score = row.segmentScores[s.id];
-                    return (
-                      <td key={s.id} className="p-2.5 border-r border-[#471220]/20 text-right font-mono tabular-nums text-[#2c0a13]">
-                        {score ? score.effectiveScore.toFixed(2) : '-'}
-                      </td>
-                    );
-                  })}
-                  <td className="p-2.5 text-right font-mono font-extrabold text-[#1c060c] text-sm tabular-nums">
-                    {row.totalWeightedScore.toFixed(2)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Separate Certified Tabulation Sheets by Division */}
+        <div className="space-y-8 mb-8">
+          {sections.map((section) => (
+            <div key={section.division} className="space-y-2.5">
+              <div className="flex items-center justify-between border-b border-[#471220]/30 pb-1.5">
+                <h3 className="font-serif text-lg font-bold text-[#2c0a13] uppercase tracking-wide">
+                  {section.label} · Official Standings
+                </h3>
+                <span
+                  className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
+                    section.division === 'male'
+                      ? 'bg-blue-50 text-blue-900 border-blue-300'
+                      : 'bg-rose-50 text-rose-900 border-rose-300'
+                  }`}
+                >
+                  {section.rows.length} {section.rows.length === 1 ? 'Candidate' : 'Candidates'}
+                </span>
+              </div>
+
+              {section.rows.length === 0 ? (
+                <div className="p-4 border border-dashed border-[#471220]/25 rounded-lg text-center text-xs text-[#6b1e32]">
+                  No candidates registered in the {section.label}.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border border-[#471220]/25">
+                    <thead className="bg-[#f5eaec]/70 text-[#2c0a13] uppercase font-mono text-[10px] border-b border-[#471220]/25">
+                      <tr>
+                        <th className="p-2.5 border-r border-[#471220]/20 text-center">Rank</th>
+                        <th className="p-2.5 border-r border-[#471220]/20 text-center">No.</th>
+                        <th className="p-2.5 border-r border-[#471220]/20">Candidate Name</th>
+                        <th className="p-2.5 border-r border-[#471220]/20">Representing</th>
+                        {segments.map((s) => (
+                          <th key={s.id} className="p-2.5 border-r border-[#471220]/20 text-right whitespace-nowrap">
+                            {s.name} ({s.weight}%)
+                          </th>
+                        ))}
+                        <th className="p-2.5 text-right font-bold text-[#1c060c]">Final Score</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#471220]/20 font-sans">
+                      {section.rows.map((row) => (
+                        <tr key={row.contestant.id} className={row.currentRank <= 3 ? 'bg-amber-50/70 font-medium' : ''}>
+                          <td className="p-2.5 border-r border-[#471220]/20 text-center font-mono font-bold text-[#2c0a13]">
+                            {row.currentRank}
+                            {row.currentRank === 1 && ' 👑'}
+                          </td>
+                          <td className="p-2.5 border-r border-[#471220]/20 text-center font-mono font-bold text-amber-800">
+                            #{row.contestant.number}
+                          </td>
+                          <td className="p-2.5 border-r border-[#471220]/20 font-semibold text-[#1c060c]">
+                            {row.contestant.name}
+                          </td>
+                          <td className="p-2.5 border-r border-[#471220]/20 text-[#6b1e32]">
+                            {row.contestant.representing}
+                          </td>
+                          {segments.map((s) => {
+                            const score = row.segmentScores[s.id];
+                            return (
+                              <td key={s.id} className="p-2.5 border-r border-[#471220]/20 text-right font-mono tabular-nums text-[#2c0a13]">
+                                {score ? score.effectiveScore.toFixed(2) : '-'}
+                              </td>
+                            );
+                          })}
+                          <td className="p-2.5 text-right font-mono font-extrabold text-[#1c060c] text-sm tabular-nums">
+                            {row.totalWeightedScore.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
         {/* Formal Signature Blocks */}

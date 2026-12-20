@@ -5,9 +5,11 @@ export function exportTabulationCSV(
   contestants: Contestant[],
   segments: Segment[],
   judges: User[],
-  rankings: TabulationSummaryRow[]
+  rankings: TabulationSummaryRow[],
+  divisionLabel?: string
 ) {
   const headers = [
+    'Division',
     'Rank',
     'Candidate No.',
     'Candidate Name',
@@ -25,6 +27,7 @@ export function exportTabulationCSV(
     });
 
     return [
+      r.contestant.division === 'male' ? 'MALE' : 'FEMALE',
       r.currentRank,
       r.contestant.number,
       `"${r.contestant.name.replace(/"/g, '""')}"`,
@@ -40,18 +43,14 @@ export function exportTabulationCSV(
   const judgeHeaders = [
     '',
     '',
+    '',
     'DETAILED JUDGES BREAKDOWN',
     '',
     ...judges.map((j) => `Judge ${j.judgeNumber || ''}: ${j.name}`)
   ];
 
-  const judgeBreakdowns: string[][] = [];
-  judges.forEach((j) => {
-    // Collect judge info
-  });
-
   const csvContent = [
-    `"${config.eventName} - Official Tabulation Summary"`,
+    `"${config.eventName}${divisionLabel ? ` - ${divisionLabel}` : ''} - Official Tabulation Summary"`,
     `"Edition: ${config.edition} | Date: ${config.date} | Venue: ${config.venue}"`,
     `"Ranking System: ${config.rankingSystem.replace(/_/g, ' ').toUpperCase()}"`,
     `"Auditor Status: ${config.auditorCertified ? 'OFFICIALLY CERTIFIED' : 'PRELIMINARY / UNOFFICIAL'}"`,

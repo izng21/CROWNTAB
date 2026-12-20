@@ -1,16 +1,21 @@
 import React from 'react';
 import { usePageant } from '../../context/PageantContext';
 import { Crown, Trophy, Award, Sparkles, TrendingUp, AlertTriangle } from 'lucide-react';
+import { sounds } from '../../utils/soundEffects';
 
 export const RankingsTable: React.FC = () => {
   const {
     tabulationRankings,
+    femaleRankings,
+    maleRankings,
+    activeDivision,
+    setActiveDivision,
     segments,
     eventConfig
   } = usePageant();
 
+  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
   const top3 = tabulationRankings.slice(0, 3);
-  const others = tabulationRankings.slice(3);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-8">
@@ -18,25 +23,85 @@ export const RankingsTable: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-1">
-            Automated Tabulation Standings
+            Automated Tabulation Standings · {divisionLabel}
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-slate-100 tracking-wide">
-            Official Pageant Leaderboard
+            {divisionLabel} Leaderboard
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             Calculated via {eventConfig.rankingSystem.replace(/_/g, ' ').toUpperCase()} across {segments.length} competitive segments.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTap();
+                setActiveDivision('female');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeDivision === 'female'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>Female</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                  activeDivision === 'female'
+                    ? 'bg-slate-950/15 text-slate-950'
+                    : 'bg-rose-500/15 text-rose-400'
+                }`}
+              >
+                {femaleRankings.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTap();
+                setActiveDivision('male');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeDivision === 'male'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>Male</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                  activeDivision === 'male'
+                    ? 'bg-slate-950/15 text-slate-950'
+                    : 'bg-blue-500/15 text-blue-400'
+                }`}
+              >
+                {maleRankings.length}
+              </span>
+            </button>
+          </div>
+
           <span className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
             Phase: <strong className="text-amber-400 uppercase">{eventConfig.currentPhase.replace(/_/g, ' ')}</strong>
           </span>
         </div>
       </div>
 
-      {/* Podium Showcase for Top 3 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+      {tabulationRankings.length === 0 ? (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center space-y-2 shadow-xl">
+          <h2 className="font-serif text-xl font-bold text-slate-100">
+            No {divisionLabel} Standings Yet
+          </h2>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Add candidates to the {divisionLabel} in Pageant Setup to display live rankings and podium winners.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Podium Showcase for Top 3 */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
         {/* 2nd Place (Silver) */}
         {top3[1] && (
           <div className="md:order-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between relative shadow-lg">
@@ -71,7 +136,7 @@ export const RankingsTable: React.FC = () => {
           <div className="md:order-2 bg-gradient-to-b from-amber-950/30 to-slate-900 border-2 border-amber-500/50 rounded-2xl p-6 flex flex-col justify-between relative shadow-2xl shadow-amber-500/10">
             <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md">
               <Crown className="w-3.5 h-3.5" />
-              1st Place · Leader
+              1st Place · {activeDivision === 'male' ? 'Male Leader' : 'Female Leader'}
             </div>
             <div className="flex flex-col items-center text-center mt-2">
               <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-amber-400 mb-3 bg-slate-950 shadow-lg shadow-amber-500/20">
@@ -129,7 +194,7 @@ export const RankingsTable: React.FC = () => {
       {/* Complete Leaderboard Table */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between">
-          <h3 className="font-semibold text-lg text-slate-100">Full Contestant Standings</h3>
+          <h3 className="font-semibold text-lg text-slate-100">Full {divisionLabel} Standings</h3>
           <span className="text-xs text-slate-400">Ranks updated in real time</span>
         </div>
 
@@ -222,6 +287,8 @@ export const RankingsTable: React.FC = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

@@ -391,6 +391,11 @@
           "type": "string",
           "enum": ["active", "semi_finalist", "finalist", "eliminated", "crowned_winner"]
         },
+        "division": {
+          "type": "string",
+          "enum": ["female", "male"],
+          "description": "Competition division for individual scoring and ranking"
+        },
         "specialAwards": {
           "type": "array",
           "description": "Bounded list of special award strings (max 10)"

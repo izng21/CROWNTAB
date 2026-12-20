@@ -7,6 +7,10 @@ import { sounds } from '../../utils/soundEffects';
 export const EmceeTeleprompter: React.FC = () => {
   const {
     tabulationRankings,
+    femaleRankings,
+    maleRankings,
+    activeDivision,
+    setActiveDivision,
     eventConfig,
     activeSegment
   } = usePageant();
@@ -19,8 +23,17 @@ export const EmceeTeleprompter: React.FC = () => {
 
   const [activeCardIndex, setActiveCardIndex] = useState(0);
 
+  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
   const top3 = tabulationRankings.slice(0, 3);
   const currentCardContestant = tabulationRankings[activeCardIndex]?.contestant;
+
+  const handleDivisionSwitch = (division: 'female' | 'male') => {
+    if (division === activeDivision) return;
+    sounds.playTap();
+    setActiveDivision(division);
+    setRevealStep(0);
+    setActiveCardIndex(0);
+  };
 
   const handleRevealNext = () => {
     const nextStep = revealStep + 1;
@@ -66,13 +79,63 @@ export const EmceeTeleprompter: React.FC = () => {
         </div>
       </div>
 
+      {/* Division Switcher for Separate Coronation Reveals */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => handleDivisionSwitch('female')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'female'
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Female Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'female'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-rose-500/15 text-rose-400'
+              }`}
+            >
+              {femaleRankings.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDivisionSwitch('male')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'male'
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Male Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'male'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-blue-500/15 text-blue-400'
+              }`}
+            >
+              {maleRankings.length}
+            </span>
+          </button>
+        </div>
+
+        <p className="text-xs text-slate-400">
+          Switching divisions resets sealed envelopes for a separate reveal.
+        </p>
+      </div>
+
       {/* Dramatic Golden Envelope Reveal Section */}
       <div className="bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <Crown className="w-5 h-5 text-amber-400" />
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-slate-100">
-              Dramatic Coronation Envelope
+              {divisionLabel} Coronation Envelope
             </h2>
           </div>
           <button
@@ -83,6 +146,18 @@ export const EmceeTeleprompter: React.FC = () => {
             Reset Envelopes
           </button>
         </div>
+
+        {tabulationRankings.length === 0 ? (
+          <div className="py-10 text-center space-y-2">
+            <p className="font-serif text-lg font-bold text-slate-200">
+              No {divisionLabel} Finalists Available
+            </p>
+            <p className="text-xs text-slate-400">
+              Add candidates to the {divisionLabel} to prepare coronation envelopes.
+            </p>
+          </div>
+        ) : (
+          <>
 
         {/* 3 Dramatic Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -170,7 +245,7 @@ export const EmceeTeleprompter: React.FC = () => {
               <div className="text-center space-y-3 animate-in zoom-in-90 duration-500">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-md">
                   <Crown className="w-3.5 h-3.5" />
-                  Crowned Queen
+                  {activeDivision === 'male' ? 'Crowned King' : 'Crowned Queen'}
                 </div>
                 <div className="w-24 h-24 rounded-full mx-auto overflow-hidden border-2 border-amber-400 shadow-xl shadow-amber-400/20 bg-slate-950">
                   {top3[0]?.contestant.photoUrl ? (
@@ -195,9 +270,9 @@ export const EmceeTeleprompter: React.FC = () => {
               <div className="space-y-2 text-center">
                 <Crown className="w-8 h-8 text-amber-500/50 mx-auto animate-bounce" />
                 <div className="font-serif text-lg font-bold text-amber-400">
-                  Miss Celestial Global 2026
+                  {eventConfig.eventName}
                 </div>
-                <p className="text-xs text-amber-400/60">Grand Coronation Winner</p>
+                <p className="text-xs text-amber-400/60">{divisionLabel} Winner</p>
               </div>
             )}
           </div>
@@ -234,6 +309,8 @@ export const EmceeTeleprompter: React.FC = () => {
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Stage Cue Card Reader for Candidate Profiles */}

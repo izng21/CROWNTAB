@@ -27,6 +27,7 @@ import {
 import {
   User,
   Contestant,
+  ContestantDivision,
   Segment,
   ScoreEntry,
   EventConfig,
@@ -99,8 +100,12 @@ interface PageantContextType {
   updateContestant: (id: string, updates: Partial<Contestant>) => void;
   resetDemoData: () => void;
 
-  // Calculated Tabulations
+  // Calculated Tabulations (Female & Male scored and ranked individually)
+  activeDivision: ContestantDivision;
+  setActiveDivision: (division: ContestantDivision) => void;
   tabulationRankings: TabulationSummaryRow[];
+  femaleRankings: TabulationSummaryRow[];
+  maleRankings: TabulationSummaryRow[];
   activeSegment: Segment;
   judges: User[];
   hasPendingOfflineScores: boolean;
@@ -115,8 +120,125 @@ const STORAGE_KEYS = {
   OFFLINE: 'crowntab_offline_queue_v1',
   CURRENT_USER: 'crowntab_current_user_v1',
   USERS: 'crowntab_users_v1',
-  DEMO_BYPASS: 'crowntab_demo_bypass_v1'
+  DEMO_BYPASS: 'crowntab_demo_bypass_v1',
+  ACTIVE_DIVISION: 'crowntab_active_division_v1'
 };
+
+function normalizeDivision(value: unknown): ContestantDivision {
+  return value === 'male' ? 'male' : 'female';
+}
+
+function computeDivisionRankings(
+  divisionContestants: Contestant[],
+  segments: Segment[],
+  scores: ScoreEntry[],
+  judges: User[],
+  rankingSystem: RankingSystem
+): TabulationSummaryRow[] {
+  const totalWeights = segments.reduce((sum, s) => sum + s.weight, 0);
+
+  const rows: TabulationSummaryRow[] = divisionContestants.map((contestant) => {
+    const segmentScoresMap: TabulationSummaryRow['segmentScores'] = {};
+    let totalWeightedScore = 0;
+
+    segments.forEach((segment) => {
+      const contestantSegmentScores = scores.filter(
+        (s) => s.contestantId === contestant.id && s.segmentId === segment.id && s.status !== 'draft'
+      );
+
+      const judgeScoreObj: Record<string, number> = {};
+      const scoreValues: number[] = [];
+
+      judges.forEach((j) => {
+        const entry = contestantSegmentScores.find((s) => s.judgeId === j.id);
+        if (entry) {
+          judgeScoreObj[j.id] = entry.totalScore;
+          scoreValues.push(entry.totalScore);
+        }
+      });
+
+      const isComplete = judges.length > 0 && scoreValues.length >= judges.length;
+      let rawAverage = 0;
+      let effectiveScore = 0;
+
+      if (scoreValues.length > 0) {
+        rawAverage = scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length;
+
+        if (rankingSystem === 'olympic_drop_high_low' && scoreValues.length >= 4) {
+          const sorted = [...scoreValues].sort((a, b) => a - b);
+          const trimmed = sorted.slice(1, sorted.length - 1);
+          effectiveScore = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
+        } else {
+          effectiveScore = rawAverage;
+        }
+      }
+
+      segmentScoresMap[segment.id] = {
+        rawAverage,
+        effectiveScore,
+        judgeScores: judgeScoreObj,
+        isComplete
+      };
+
+      if (totalWeights > 0) {
+        totalWeightedScore += (effectiveScore * segment.weight) / totalWeights;
+      }
+    });
+
+    return {
+      contestant,
+      segmentScores: segmentScoresMap,
+      totalWeightedScore: Math.round(totalWeightedScore * 100) / 100,
+      rankPoints: 0,
+      currentRank: 1,
+      isTied: false
+    };
+  });
+
+  if (rankingSystem === 'rank_points') {
+    judges.forEach((j) => {
+      const judgeContestantScores = rows.map((r) => {
+        let jTotal = 0;
+        segments.forEach((seg) => {
+          const val = r.segmentScores[seg.id]?.judgeScores[j.id] || 0;
+          if (totalWeights > 0) {
+            jTotal += (val * seg.weight) / totalWeights;
+          }
+        });
+        return { contestantId: r.contestant.id, score: jTotal };
+      });
+
+      judgeContestantScores.sort((a, b) => b.score - a.score);
+      judgeContestantScores.forEach((item, index) => {
+        const targetRow = rows.find((r) => r.contestant.id === item.contestantId);
+        if (targetRow) {
+          targetRow.rankPoints += index + 1;
+        }
+      });
+    });
+
+    rows.sort((a, b) => a.rankPoints - b.rankPoints);
+  } else {
+    rows.sort((a, b) => b.totalWeightedScore - a.totalWeightedScore);
+  }
+
+  rows.forEach((row, idx) => {
+    row.currentRank = idx + 1;
+    const prev = rows[idx - 1];
+    const next = rows[idx + 1];
+
+    const scoreMatches = (a: TabulationSummaryRow, b?: TabulationSummaryRow) => {
+      if (!b) return false;
+      return rankingSystem === 'rank_points'
+        ? a.rankPoints === b.rankPoints
+        : Math.abs(a.totalWeightedScore - b.totalWeightedScore) < 0.001;
+    };
+
+    row.isTied = scoreMatches(row, prev) || scoreMatches(row, next);
+  });
+
+  return rows;
+}
 
 function sanitizePhotoUrl(url?: string): string {
   if (!url) return '';
@@ -199,7 +321,12 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [contestants, setContestants] = useState<Contestant[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.CONTESTANTS);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map((c: Contestant) => ({ ...c, division: normalizeDivision(c.division) }));
+        }
+      }
     } catch {}
     return initialContestants;
   });
@@ -245,6 +372,20 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeView, setActiveView] = useState<
     'judge_pad' | 'organizer_dashboard' | 'rankings' | 'audit_trail' | 'emcee_stage' | 'reports'
   >('judge_pad');
+  const [activeDivision, setActiveDivisionState] = useState<ContestantDivision>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_DIVISION);
+      return saved === 'male' ? 'male' : 'female';
+    } catch {
+      return 'female';
+    }
+  });
+  const setActiveDivision = useCallback((division: ContestantDivision) => {
+    setActiveDivisionState(division);
+    try {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_DIVISION, division);
+    } catch {}
+  }, []);
 
   const isOnline = isBrowserOnline && !isSimulatedOffline;
 
@@ -343,6 +484,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           advocacy: c.advocacy || '',
           photoUrl: sanitizePhotoUrl(c.photoUrl),
           status: c.status,
+          division: normalizeDivision(c.division),
           specialAwards: Array.isArray(c.specialAwards) ? c.specialAwards.slice(0, 10) : [],
           isPublished: true,
           createdAt: serverTimestamp(),
@@ -664,6 +806,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
               advocacy: data.advocacy || '',
               photoUrl: data.photoUrl || '',
               status: data.status || 'active',
+              division: normalizeDivision(data.division),
               specialAwards: Array.isArray(data.specialAwards) ? data.specialAwards : []
             };
           })
@@ -1048,9 +1191,10 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       const contestant = contestants.find((c) => c.id === entryData.contestantId);
       const segment = segments.find((s) => s.id === entryData.segmentId);
+      const divLabel = contestant ? (normalizeDivision(contestant.division) === 'male' ? 'Male' : 'Female') : '';
       addAuditLog(
         'SCORE_SUBMITTED',
-        `Ballot submitted for Candidate #${contestant?.number} (${contestant?.name}) in ${segment?.name} with total ${entryData.totalScore.toFixed(2)} pts.`
+        `Ballot submitted for ${divLabel} Candidate #${contestant?.number} (${contestant?.name}) in ${segment?.name} with total ${entryData.totalScore.toFixed(2)} pts.`
       );
 
       sounds.playSubmitChime();
@@ -1171,10 +1315,17 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (phase === 'top5') {
         setContestants((prev) => {
-          const next = prev.map((c, i) => ({
-            ...c,
-            status: (i < 5 ? 'finalist' : 'semi_finalist') as Contestant['status']
-          }));
+          let femaleIdx = 0;
+          let maleIdx = 0;
+          const next = prev.map((c) => {
+            const div = normalizeDivision(c.division);
+            const rankSlot = div === 'male' ? maleIdx++ : femaleIdx++;
+            return {
+              ...c,
+              division: div,
+              status: (rankSlot < 5 ? 'finalist' : 'semi_finalist') as Contestant['status']
+            };
+          });
           if (authUser && isOnline) {
             next.forEach((c) => {
               const path = `pageants/${DEFAULT_PAGEANT_ID}/contestants/${c.id}`;
@@ -1336,6 +1487,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     (data: Omit<Contestant, 'id'>) => {
       const newContestant: Contestant = {
         ...data,
+        division: normalizeDivision(data.division),
         age: Math.min(99, Math.max(15, Number(data.age) || 20)),
         photoUrl: sanitizePhotoUrl(data.photoUrl),
         id: `c_${Date.now()}`
@@ -1358,6 +1510,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           advocacy: (newContestant.advocacy || '').slice(0, 500),
           photoUrl: newContestant.photoUrl,
           status: newContestant.status,
+          division: newContestant.division,
           specialAwards: Array.isArray(newContestant.specialAwards)
             ? newContestant.specialAwards.slice(0, 10)
             : [],
@@ -1369,7 +1522,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       addAuditLog(
         'CONTESTANT_ADDED',
-        `Added candidate #${newContestant.number} - ${newContestant.name} (${newContestant.representing})`
+        `Added ${newContestant.division === 'male' ? 'Male' : 'Female'} candidate #${newContestant.number} - ${newContestant.name} (${newContestant.representing})`
       );
       sounds.playTap();
     },
@@ -1400,6 +1553,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (sanitized.advocacy !== undefined) patch.advocacy = sanitized.advocacy.slice(0, 500);
         if (sanitized.photoUrl !== undefined) patch.photoUrl = sanitized.photoUrl;
         if (sanitized.status !== undefined) patch.status = sanitized.status;
+        if (sanitized.division !== undefined) patch.division = normalizeDivision(sanitized.division);
         if (sanitized.specialAwards !== undefined) patch.specialAwards = sanitized.specialAwards.slice(0, 10);
 
         void updateDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'contestants', id), patch).catch((err) =>
@@ -1579,6 +1733,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
               advocacy: c.advocacy || '',
               photoUrl: sanitizePhotoUrl(c.photoUrl),
               status: c.status,
+              division: normalizeDivision(c.division),
               specialAwards: Array.isArray(c.specialAwards) ? c.specialAwards.slice(0, 10) : [],
               isPublished: true,
               createdAt: serverTimestamp(),
@@ -1649,113 +1804,21 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [segments, eventConfig.activeSegmentId]
   );
 
-  // TABULATION ENGINE CALCULATION
-  const tabulationRankings = useMemo<TabulationSummaryRow[]>(() => {
-    const totalWeights = segments.reduce((sum, s) => sum + s.weight, 0);
-
-    const rows: TabulationSummaryRow[] = contestants.map((contestant) => {
-      const segmentScoresMap: TabulationSummaryRow['segmentScores'] = {};
-      let totalWeightedScore = 0;
-      let totalRankPoints = 0;
-
-      segments.forEach((segment) => {
-        const contestantSegmentScores = scores.filter(
-          (s) => s.contestantId === contestant.id && s.segmentId === segment.id && s.status !== 'draft'
-        );
-
-        const judgeScoreObj: Record<string, number> = {};
-        const scoreValues: number[] = [];
-
-        judges.forEach((j) => {
-          const entry = contestantSegmentScores.find((s) => s.judgeId === j.id);
-          if (entry) {
-            judgeScoreObj[j.id] = entry.totalScore;
-            scoreValues.push(entry.totalScore);
-          }
-        });
-
-        const isComplete = judges.length > 0 && scoreValues.length >= judges.length;
-        let rawAverage = 0;
-        let effectiveScore = 0;
-
-        if (scoreValues.length > 0) {
-          rawAverage = scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length;
-
-          if (eventConfig.rankingSystem === 'olympic_drop_high_low' && scoreValues.length >= 4) {
-            const sorted = [...scoreValues].sort((a, b) => a - b);
-            const trimmed = sorted.slice(1, sorted.length - 1);
-            effectiveScore = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
-          } else {
-            effectiveScore = rawAverage;
-          }
-        }
-
-        segmentScoresMap[segment.id] = {
-          rawAverage,
-          effectiveScore,
-          judgeScores: judgeScoreObj,
-          isComplete
-        };
-
-        if (totalWeights > 0) {
-          totalWeightedScore += (effectiveScore * segment.weight) / totalWeights;
-        }
-      });
-
-      return {
-        contestant,
-        segmentScores: segmentScoresMap,
-        totalWeightedScore: Math.round(totalWeightedScore * 100) / 100,
-        rankPoints: totalRankPoints,
-        currentRank: 1,
-        isTied: false
-      };
-    });
-
-    if (eventConfig.rankingSystem === 'rank_points') {
-      judges.forEach((j) => {
-        const judgeContestantScores = rows.map((r) => {
-          let jTotal = 0;
-          segments.forEach((seg) => {
-            const val = r.segmentScores[seg.id]?.judgeScores[j.id] || 0;
-            if (totalWeights > 0) {
-              jTotal += (val * seg.weight) / totalWeights;
-            }
-          });
-          return { contestantId: r.contestant.id, score: jTotal };
-        });
-
-        judgeContestantScores.sort((a, b) => b.score - a.score);
-        judgeContestantScores.forEach((item, index) => {
-          const targetRow = rows.find((r) => r.contestant.id === item.contestantId);
-          if (targetRow) {
-            targetRow.rankPoints += index + 1;
-          }
-        });
-      });
-
-      rows.sort((a, b) => a.rankPoints - b.rankPoints);
-    } else {
-      rows.sort((a, b) => b.totalWeightedScore - a.totalWeightedScore);
-    }
-
-    rows.forEach((row, idx) => {
-      row.currentRank = idx + 1;
-      const prev = rows[idx - 1];
-      const next = rows[idx + 1];
-
-      const scoreMatches = (a: TabulationSummaryRow, b?: TabulationSummaryRow) => {
-        if (!b) return false;
-        return eventConfig.rankingSystem === 'rank_points'
-          ? a.rankPoints === b.rankPoints
-          : Math.abs(a.totalWeightedScore - b.totalWeightedScore) < 0.001;
-      };
-
-      row.isTied = scoreMatches(row, prev) || scoreMatches(row, next);
-    });
-
-    return rows;
+  // TABULATION ENGINE CALCULATION (Female & Male scored and ranked individually)
+  const femaleRankings = useMemo<TabulationSummaryRow[]>(() => {
+    const femaleContestants = contestants.filter((c) => normalizeDivision(c.division) === 'female');
+    return computeDivisionRankings(femaleContestants, segments, scores, judges, eventConfig.rankingSystem);
   }, [contestants, segments, scores, judges, eventConfig.rankingSystem]);
+
+  const maleRankings = useMemo<TabulationSummaryRow[]>(() => {
+    const maleContestants = contestants.filter((c) => normalizeDivision(c.division) === 'male');
+    return computeDivisionRankings(maleContestants, segments, scores, judges, eventConfig.rankingSystem);
+  }, [contestants, segments, scores, judges, eventConfig.rankingSystem]);
+
+  const tabulationRankings = useMemo<TabulationSummaryRow[]>(
+    () => (activeDivision === 'male' ? maleRankings : femaleRankings),
+    [activeDivision, femaleRankings, maleRankings]
+  );
 
   return (
     <PageantContext.Provider
@@ -1805,7 +1868,11 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addContestant,
         updateContestant,
         resetDemoData,
+        activeDivision,
+        setActiveDivision,
         tabulationRankings,
+        femaleRankings,
+        maleRankings,
         activeSegment,
         judges,
         hasPendingOfflineScores: offlineQueue.length > 0

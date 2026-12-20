@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Contestant } from '../../types/pageant';
+import { Contestant, ContestantDivision } from '../../types/pageant';
 import { User, X, Check, Image, Sparkles } from 'lucide-react';
 import { sounds } from '../../utils/soundEffects';
 
@@ -9,17 +9,25 @@ interface ContestantFormModalProps {
   onSave: (data: Omit<Contestant, 'id'> | Partial<Contestant>) => void;
   contestantToEdit?: Contestant | null;
   existingContestants: Contestant[];
+  defaultDivision?: ContestantDivision;
 }
+
+const getNextNumberForDivision = (list: Contestant[], division: ContestantDivision) => {
+  const inDivision = list.filter((c) => (c.division || 'female') === division);
+  return inDivision.length > 0 ? Math.max(...inDivision.map((c) => c.number)) + 1 : 1;
+};
 
 export const ContestantFormModal: React.FC<ContestantFormModalProps> = ({
   isOpen,
   onClose,
   onSave,
   contestantToEdit,
-  existingContestants
+  existingContestants,
+  defaultDivision = 'female'
 }) => {
   const isEditing = !!contestantToEdit;
 
+  const [division, setDivision] = useState<ContestantDivision>(defaultDivision);
   const [number, setNumber] = useState<number>(1);
   const [name, setName] = useState('');
   const [representing, setRepresenting] = useState('');
@@ -33,6 +41,7 @@ export const ContestantFormModal: React.FC<ContestantFormModalProps> = ({
 
   useEffect(() => {
     if (contestantToEdit) {
+      setDivision(contestantToEdit.division === 'male' ? 'male' : 'female');
       setNumber(contestantToEdit.number);
       setName(contestantToEdit.name);
       setRepresenting(contestantToEdit.representing);
@@ -44,20 +53,32 @@ export const ContestantFormModal: React.FC<ContestantFormModalProps> = ({
       setStatus(contestantToEdit.status);
       setSpecialAwards(contestantToEdit.specialAwards ? contestantToEdit.specialAwards.join(', ') : '');
     } else {
-      // Auto-assign next candidate number
-      const maxNum = existingContestants.length > 0 ? Math.max(...existingContestants.map(c => c.number)) : 0;
-      setNumber(maxNum + 1);
+      setDivision(defaultDivision);
+      setNumber(getNextNumberForDivision(existingContestants, defaultDivision));
       setName('');
       setRepresenting('');
       setAge(23);
-      setHeight("5'8\"");
+      setHeight(defaultDivision === 'male' ? "5'11\"" : "5'8\"");
       setHometown('');
       setAdvocacy('');
       setPhotoUrl('');
       setStatus('finalist');
       setSpecialAwards('');
     }
-  }, [contestantToEdit, existingContestants, isOpen]);
+  }, [contestantToEdit, existingContestants, isOpen, defaultDivision]);
+
+  const handleDivisionChange = (nextDivision: ContestantDivision) => {
+    sounds.playTap();
+    setDivision(nextDivision);
+    if (!isEditing) {
+      setNumber(getNextNumberForDivision(existingContestants, nextDivision));
+      if (height === "5'8\"" && nextDivision === 'male') {
+        setHeight("5'11\"");
+      } else if (height === "5'11\"" && nextDivision === 'female') {
+        setHeight("5'8\"");
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -79,11 +100,12 @@ export const ContestantFormModal: React.FC<ContestantFormModalProps> = ({
 
     sounds.playTap();
     onSave({
+      division,
       number,
       name: name.trim(),
       representing: representing.trim(),
       age: Number(age) || 20,
-      height: height.trim() || "5'8\"",
+      height: height.trim() || (division === 'male' ? "5'11\"" : "5'8\""),
       hometown: hometown.trim() || representing.trim(),
       advocacy: advocacy.trim() || 'Youth empowerment, community health and sustainable social development.',
       photoUrl: photoUrl.trim(),
@@ -115,6 +137,36 @@ export const ContestantFormModal: React.FC<ContestantFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+              Competition Division *
+            </label>
+            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+              <button
+                type="button"
+                onClick={() => handleDivisionChange('female')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                  division === 'female'
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-400 shadow-sm'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Female Division
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDivisionChange('male')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition-all border ${
+                  division === 'male'
+                    ? 'bg-blue-500/15 border-blue-400/40 text-blue-400 shadow-sm'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Male Division
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="text-xs font-semibold text-slate-300 block mb-1">

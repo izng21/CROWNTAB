@@ -33,6 +33,10 @@ export const OrganizerDashboard: React.FC = () => {
     setRankingSystem,
     advanceCompetitionPhase,
     tabulationRankings,
+    femaleRankings,
+    maleRankings,
+    activeDivision,
+    setActiveDivision,
     setActiveView,
     addContestant,
     updateContestant,
@@ -45,15 +49,27 @@ export const OrganizerDashboard: React.FC = () => {
   const [editingCandidate, setEditingCandidate] = useState<Contestant | null>(null);
   const currentViewSegment = segments.find((s) => s.id === selectedSegmentId) || activeSegment;
 
-  // Calculate judge completion status for this segment
-  const applicableContestants = contestants.filter((c) => {
+  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
+  const divisionContestants = contestants.filter(
+    (c) => (c.division || 'female') === activeDivision
+  );
+  const femaleCount = femaleRankings.length;
+  const maleCount = maleRankings.length;
+
+  // Calculate judge completion status for this segment & active division
+  const applicableContestants = divisionContestants.filter((c) => {
     if (currentViewSegment.phase === 'top5') return c.status === 'finalist';
     return true;
   });
+  const applicableIds = new Set(applicableContestants.map((c) => c.id));
 
   const judgeProgress = judges.map((j) => {
     const judgeScores = scores.filter(
-      (s) => s.judgeId === j.id && s.segmentId === currentViewSegment.id && s.status !== 'draft'
+      (s) =>
+        s.judgeId === j.id &&
+        s.segmentId === currentViewSegment.id &&
+        s.status !== 'draft' &&
+        applicableIds.has(s.contestantId)
     );
     const completedCount = judgeScores.length;
     const totalRequired = applicableContestants.length;
@@ -67,11 +83,11 @@ export const OrganizerDashboard: React.FC = () => {
     };
   });
 
-  const allJudgesFinished = judgeProgress.every((jp) => jp.isFinished);
+  const allJudgesFinished = judgeProgress.length > 0 && applicableContestants.length > 0 && judgeProgress.every((jp) => jp.isFinished);
 
   const handleExportCSV = () => {
     sounds.playTap();
-    exportTabulationCSV(eventConfig, contestants, segments, judges, tabulationRankings);
+    exportTabulationCSV(eventConfig, divisionContestants, segments, judges, tabulationRankings, divisionLabel);
   };
 
   return (
@@ -146,6 +162,66 @@ export const OrganizerDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Division Switcher Bar */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
+              setActiveDivision('female');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'female'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Female Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'female'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-rose-500/15 text-rose-400'
+              }`}
+            >
+              {femaleCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
+              setActiveDivision('male');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'male'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Male Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'male'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-blue-500/15 text-blue-400'
+              }`}
+            >
+              {maleCount}
+            </span>
+          </button>
+        </div>
+
+        <p className="text-xs text-slate-400">
+          Viewing & exporting independent tabulation for{' '}
+          <strong className={activeDivision === 'male' ? 'text-blue-400' : 'text-rose-400'}>
+            {divisionLabel}
+          </strong>
+        </p>
+      </div>
+
       {/* Control Panel Strip: Segment, Lock, Algorithm, Phase */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* 1. Active Segment & Lock Toggle */}
@@ -210,9 +286,9 @@ export const OrganizerDashboard: React.FC = () => {
             onChange={(e) => advanceCompetitionPhase(e.target.value as CompetitionPhase)}
             className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
           >
-            <option value="preliminaries">Preliminaries (All 8 Candidates)</option>
+            <option value="preliminaries">Preliminaries (All {divisionContestants.length} in Division)</option>
             <option value="top10">Semi-Finals Cut</option>
-            <option value="top5">Top 5 Finalists Cut</option>
+            <option value="top5">Top 5 Finalists Cut (Per Division)</option>
             <option value="final_coronation">Coronation & Final Announcement</option>
           </select>
         </div>
@@ -243,12 +319,14 @@ export const OrganizerDashboard: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <h3 className="font-semibold text-base text-slate-100">
-              Live Judge Submission Status · {currentViewSegment.name}
+              Live Judge Submission Status · {divisionLabel} · {currentViewSegment.name}
             </h3>
             <p className="text-xs text-slate-400">
-              {allJudgesFinished
-                ? 'All 5 judges have submitted certified ballots for this round.'
-                : 'Waiting for remaining judge ballots before locking segment.'}
+              {applicableContestants.length === 0
+                ? `Add candidates to the ${divisionLabel} to begin tracking ballots.`
+                : allJudgesFinished
+                ? `All ${judges.length} judges have submitted certified ${divisionLabel} ballots for this round.`
+                : `Waiting for remaining ${divisionLabel} judge ballots before locking segment.`}
             </p>
           </div>
           <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-800 text-slate-300">
@@ -307,7 +385,7 @@ export const OrganizerDashboard: React.FC = () => {
         <div className="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold text-lg text-slate-100">
-              Detailed Tabulation Matrix · {currentViewSegment.name}
+              Detailed Tabulation Matrix · {divisionLabel} · {currentViewSegment.name}
             </h3>
             <p className="text-xs text-slate-400">
               System: <span className="font-medium text-amber-400 capitalize">{eventConfig.rankingSystem.replace(/_/g, ' ')}</span>
@@ -342,7 +420,24 @@ export const OrganizerDashboard: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 font-sans">
-              {tabulationRankings.map((row) => {
+              {tabulationRankings.length === 0 ? (
+                <tr>
+                  <td colSpan={judges.length + 6} className="px-4 py-10 text-center text-slate-400 text-xs">
+                    No candidates entered in the {divisionLabel} yet. Click{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCandidate(null);
+                        setIsCandidateModalOpen(true);
+                      }}
+                      className="text-amber-400 underline font-semibold"
+                    >
+                      + Enter Candidate
+                    </button>{' '}
+                    to add one.
+                  </td>
+                </tr>
+              ) : tabulationRankings.map((row) => {
                 const segInfo = row.segmentScores[currentViewSegment.id];
                 const scoresList = judges
                   .map((j) => segInfo?.judgeScores[j.id])
@@ -461,6 +556,7 @@ export const OrganizerDashboard: React.FC = () => {
         }}
         contestantToEdit={editingCandidate}
         existingContestants={contestants}
+        defaultDivision={activeDivision}
       />
     </div>
   );

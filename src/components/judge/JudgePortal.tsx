@@ -32,6 +32,8 @@ export const JudgePortal: React.FC = () => {
     setActiveSegment,
     submitJudgeScore,
     tabulationRankings,
+    activeDivision,
+    setActiveDivision,
     eventConfig
   } = usePageant();
 
@@ -39,7 +41,18 @@ export const JudgePortal: React.FC = () => {
 
   // Internal judge view: 'scoring' | 'profile' | 'leaderboard'
   const [judgeView, setJudgeView] = useState<'scoring' | 'profile' | 'leaderboard'>('scoring');
-  const [selectedContestantId, setSelectedContestantId] = useState<string>(contestants[0]?.id || '');
+
+  const femaleContestants = useMemo(
+    () => contestants.filter((c) => (c.division || 'female') === 'female'),
+    [contestants]
+  );
+  const maleContestants = useMemo(
+    () => contestants.filter((c) => c.division === 'male'),
+    [contestants]
+  );
+  const divisionContestants = activeDivision === 'male' ? maleContestants : femaleContestants;
+
+  const [selectedContestantId, setSelectedContestantId] = useState<string>(divisionContestants[0]?.id || '');
   const [isSigModalOpen, setIsSigModalOpen] = useState(false);
   const [submittedFeedback, setSubmittedFeedback] = useState<string | null>(null);
 
@@ -47,10 +60,19 @@ export const JudgePortal: React.FC = () => {
   const [criterionScores, setCriterionScores] = useState<Record<string, number>>({});
   const [remarks, setRemarks] = useState('');
 
+  // Keep selected contestant synced inside active division
+  useEffect(() => {
+    if (divisionContestants.length > 0 && !divisionContestants.some((c) => c.id === selectedContestantId)) {
+      setSelectedContestantId(divisionContestants[0].id);
+    } else if (divisionContestants.length === 0 && selectedContestantId) {
+      setSelectedContestantId('');
+    }
+  }, [divisionContestants, selectedContestantId]);
+
   // Active Contestant
   const activeContestant = useMemo(
-    () => contestants.find((c) => c.id === selectedContestantId) || contestants[0],
-    [contestants, selectedContestantId]
+    () => divisionContestants.find((c) => c.id === selectedContestantId) || divisionContestants[0],
+    [divisionContestants, selectedContestantId]
   );
 
   // Existing score if any
@@ -110,26 +132,31 @@ export const JudgePortal: React.FC = () => {
     );
   };
 
+  const femaleScoredCount = femaleContestants.filter((c) => isContestantScored(c.id)).length;
+  const maleScoredCount = maleContestants.filter((c) => isContestantScored(c.id)).length;
+  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
+
   const handleSelectContestant = (c: Contestant) => {
     sounds.playTap();
     setSelectedContestantId(c.id);
   };
 
   const handlePrevContestant = () => {
-    const currentIndex = contestants.findIndex((c) => c.id === selectedContestantId);
+    const currentIndex = divisionContestants.findIndex((c) => c.id === selectedContestantId);
     if (currentIndex > 0) {
-      handleSelectContestant(contestants[currentIndex - 1]);
+      handleSelectContestant(divisionContestants[currentIndex - 1]);
     }
   };
 
   const handleNextContestant = () => {
-    const currentIndex = contestants.findIndex((c) => c.id === selectedContestantId);
-    if (currentIndex < contestants.length - 1) {
-      handleSelectContestant(contestants[currentIndex + 1]);
+    const currentIndex = divisionContestants.findIndex((c) => c.id === selectedContestantId);
+    if (currentIndex < divisionContestants.length - 1) {
+      handleSelectContestant(divisionContestants[currentIndex + 1]);
     }
   };
 
   const handleConfirmSignature = async (signatureData: string) => {
+    if (!activeContestant) return;
     setIsSigModalOpen(false);
     const result = await submitJudgeScore(
       {
@@ -146,14 +173,14 @@ export const JudgePortal: React.FC = () => {
     );
 
     if (result.isOffline) {
-      setSubmittedFeedback(`Ballot for Candidate #${activeContestant.number} saved in offline queue!`);
+      setSubmittedFeedback(`Ballot for ${divisionLabel} #${activeContestant.number} saved in offline queue!`);
     } else {
-      setSubmittedFeedback(`Ballot for Candidate #${activeContestant.number} (${activeContestant.name}) officially certified!`);
+      setSubmittedFeedback(`Ballot for ${divisionLabel} #${activeContestant.number} (${activeContestant.name}) officially certified!`);
     }
 
     setTimeout(() => setSubmittedFeedback(null), 3500);
 
-    const nextUnscored = contestants.find((c) => c.id !== activeContestant.id && !isContestantScored(c.id));
+    const nextUnscored = divisionContestants.find((c) => c.id !== activeContestant.id && !isContestantScored(c.id));
     if (nextUnscored) {
       setTimeout(() => setSelectedContestantId(nextUnscored.id), 1200);
     }
@@ -247,15 +274,87 @@ export const JudgePortal: React.FC = () => {
         </div>
       </div>
 
-      {/* Contestant Reel (Horizontal Scroll with instant tap targets) */}
-      {judgeView !== 'leaderboard' && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-            <span>Contestants Reel ({contestants.length} Candidates)</span>
-            <span>Tap to inspect & score</span>
+      {/* Division Switcher Bar (Independent Female & Male Scoring) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl w-fit shadow-sm">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
+              setActiveDivision('female');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'female'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Female Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'female'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-rose-500/15 text-rose-400'
+              }`}
+            >
+              {femaleScoredCount}/{femaleContestants.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
+              setActiveDivision('male');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'male'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Male Division</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'male'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-blue-500/15 text-blue-400'
+              }`}
+            >
+              {maleScoredCount}/{maleContestants.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="text-xs text-slate-400">
+          Scoring independently for{' '}
+          <strong className={activeDivision === 'male' ? 'text-blue-400' : 'text-rose-400'}>
+            {divisionLabel}
+          </strong>
+        </div>
+      </div>
+
+      {/* Empty Division State */}
+      {divisionContestants.length === 0 && judgeView !== 'leaderboard' ? (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center space-y-2 shadow-xl">
+          <div className="font-serif text-xl font-bold text-slate-100">
+            No {divisionLabel} Candidates Yet
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 pt-1 no-scrollbar">
-            {contestants.map((c) => {
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            The organizer has not added any candidates to the {divisionLabel} yet. Switch to the other division or check back once the roster is published.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Contestant Reel (Horizontal Scroll with instant tap targets) */}
+          {judgeView !== 'leaderboard' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+                <span>{divisionLabel} Reel ({divisionContestants.length} Candidates)</span>
+                <span>Tap to inspect & score</span>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 pt-1 no-scrollbar">
+                {divisionContestants.map((c) => {
               const isSelected = c.id === activeContestant?.id;
               const isScored = isContestantScored(c.id);
               return (
@@ -303,7 +402,7 @@ export const JudgePortal: React.FC = () => {
       )}
 
       {/* VIEW 1: CANDIDATE PROFILE & SCORING */}
-      {judgeView === 'scoring' && (
+      {judgeView === 'scoring' && activeContestant && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Candidate Profile Column (5 cols) */}
           <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -548,7 +647,7 @@ export const JudgePortal: React.FC = () => {
       )}
 
       {/* VIEW 2: FULL CANDIDATE DOSSIER & PROFILE */}
-      {judgeView === 'profile' && (
+      {judgeView === 'profile' && activeContestant && (
         <JudgeCandidateProfile
           contestant={activeContestant}
           segments={segments}
@@ -557,6 +656,8 @@ export const JudgePortal: React.FC = () => {
           onOpenScoring={() => setJudgeView('scoring')}
         />
       )}
+        </>
+      )}
 
       {/* VIEW 3: LIVE LEADERBOARD (Clean view for Judges) */}
       {judgeView === 'leaderboard' && (
@@ -564,13 +665,13 @@ export const JudgePortal: React.FC = () => {
           <div className="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-0.5">
-                Current Standings
+                Current Standings · {divisionLabel}
               </div>
               <h2 className="font-serif text-2xl font-bold text-slate-100">
-                Official Candidates Leaderboard
+                {divisionLabel} Leaderboard
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Tabulated rankings across all completed segments.
+                Independent rankings across all completed segments.
               </p>
             </div>
             <button
@@ -600,7 +701,13 @@ export const JudgePortal: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 font-sans">
-                {tabulationRankings.map((row) => (
+                {tabulationRankings.length === 0 ? (
+                  <tr>
+                    <td colSpan={segments.length + 6} className="px-4 py-10 text-center text-slate-400 text-xs">
+                      No candidates registered in the {divisionLabel} yet.
+                    </td>
+                  </tr>
+                ) : tabulationRankings.map((row) => (
                   <tr
                     key={row.contestant.id}
                     className="hover:bg-slate-850/60 transition-colors"

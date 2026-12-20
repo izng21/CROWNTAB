@@ -57,8 +57,19 @@ export const JudgeCandidateProfile: React.FC<JudgeCandidateProfileProps> = ({
         {/* Profile Bio Details */}
         <div className="flex-1 space-y-4">
           <div>
-            <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider">
-              Official Candidate Dossier
+            <div className="flex items-center gap-2">
+              <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider">
+                Official Candidate Dossier
+              </div>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                  contestant.division === 'male'
+                    ? 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                }`}
+              >
+                {contestant.division === 'male' ? 'Male Division' : 'Female Division'}
+              </span>
             </div>
             <h2 className="font-serif text-3xl font-bold text-slate-100 mt-0.5">
               {contestant.name}

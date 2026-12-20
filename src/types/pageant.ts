@@ -44,11 +44,14 @@ export interface Segment {
   applicableContestantCount?: number; // e.g. all (8), 5, or 3
 }
 
+export type ContestantDivision = 'female' | 'male';
+
 export interface Contestant {
   id: string;
   number: number;
   name: string;
-  representing: string; // e.g., "Miss California", "Miss Georgia"
+  representing: string; // e.g., "California", "Georgia"
+  division?: ContestantDivision; // 'female' or 'male' (defaults to 'female' for legacy records)
   age: number;
   height: string;
   hometown: string;

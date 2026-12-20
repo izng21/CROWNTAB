@@ -15,7 +15,7 @@ import {
   Sparkles,
   Sliders
 } from 'lucide-react';
-import { Contestant, User } from '../../types/pageant';
+import { Contestant, ContestantDivision, User } from '../../types/pageant';
 import { ContestantFormModal } from './ContestantFormModal';
 import { sounds } from '../../utils/soundEffects';
 
@@ -52,6 +52,7 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
   // Candidate modal state
   const [isCandidateModalOpen, setIsCandidateModalOpen] = useState(false);
   const [editingCandidate, setEditingCandidate] = useState<Contestant | null>(null);
+  const [rosterFilter, setRosterFilter] = useState<'all' | ContestantDivision>('all');
 
   // Status feedback
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
@@ -71,6 +72,11 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
 
   const currentJudgeCount = eventConfig.judgeCount || 5;
   const judgeUsers = allUsers.filter(u => u.role === 'judge');
+  const femaleCount = contestants.filter(c => (c.division || 'female') === 'female').length;
+  const maleCount = contestants.filter(c => c.division === 'male').length;
+  const filteredContestants = rosterFilter === 'all'
+    ? contestants
+    : contestants.filter(c => (c.division || 'female') === rosterFilter);
 
   const handleSaveDetails = (e: React.FormEvent) => {
     e.preventDefault();
@@ -443,61 +449,112 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {contestants.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-3.5 bg-slate-950/80 rounded-2xl border border-slate-800 flex items-start gap-3.5 hover:border-slate-750 transition-colors"
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-xl w-fit">
+                  {(
+                    [
+                      { key: 'all', label: `All (${contestants.length})` },
+                      { key: 'female', label: `Female (${femaleCount})` },
+                      { key: 'male', label: `Male (${maleCount})` }
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        sounds.playTap();
+                        setRosterFilter(item.key);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                        rosterFilter === item.key
+                          ? 'bg-amber-400 text-slate-950 shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
                     >
-                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 shrink-0 relative">
-                        {c.photoUrl ? (
-                          <img src={c.photoUrl} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center font-bold text-amber-400 text-sm">
-                            #{c.number}
-                          </div>
-                        )}
-                        <span className="absolute bottom-0 right-0 bg-slate-950 text-amber-400 font-mono text-[9px] px-1 font-bold">
-                          #{c.number}
-                        </span>
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-semibold text-sm text-slate-100 truncate">{c.name}</h4>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">
-                            {c.status.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <div className="text-xs text-amber-400 truncate">
-                          Representing {c.representing}
-                        </div>
-                        <p className="text-[11px] text-slate-400 line-clamp-1 italic mt-0.5">
-                          "{c.advocacy}"
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditCandidate(c)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800 transition-colors"
-                          title="Edit candidate details"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCandidate(c)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
-                          title="Delete candidate"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                      {item.label}
+                    </button>
                   ))}
                 </div>
+
+                {filteredContestants.length === 0 ? (
+                  <div className="p-8 rounded-2xl border border-dashed border-slate-700 bg-slate-950/40 text-center space-y-2">
+                    <p className="text-sm font-semibold text-slate-200">
+                      No {rosterFilter === 'male' ? 'Male' : rosterFilter === 'female' ? 'Female' : ''} candidates entered yet
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Click "Enter New Candidate" above to add contestants to this division.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredContestants.map((c) => {
+                      const isMale = c.division === 'male';
+                      return (
+                        <div
+                          key={c.id}
+                          className="p-3.5 bg-slate-950/80 rounded-2xl border border-slate-800 flex items-start gap-3.5 hover:border-slate-750 transition-colors"
+                        >
+                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 shrink-0 relative">
+                            {c.photoUrl ? (
+                              <img src={c.photoUrl} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center font-bold text-amber-400 text-sm">
+                                #{c.number}
+                              </div>
+                            )}
+                            <span className="absolute bottom-0 right-0 bg-slate-950 text-amber-400 font-mono text-[9px] px-1 font-bold">
+                              #{c.number}
+                            </span>
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="font-semibold text-sm text-slate-100 truncate">{c.name}</h4>
+                              <span
+                                className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0 ${
+                                  isMale
+                                    ? 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                }`}
+                              >
+                                {isMale ? 'Male' : 'Female'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 mt-0.5">
+                              <span className="text-xs text-amber-400 truncate">
+                                Representing {c.representing}
+                              </span>
+                              <span className="text-[10px] text-slate-400 uppercase font-mono shrink-0">
+                                {c.status.replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 line-clamp-1 italic mt-0.5">
+                              "{c.advocacy}"
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditCandidate(c)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800 transition-colors"
+                              title="Edit candidate details"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCandidate(c)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
+                              title="Delete candidate"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -581,6 +638,7 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
         }}
         contestantToEdit={editingCandidate}
         existingContestants={contestants}
+        defaultDivision={rosterFilter === 'male' ? 'male' : 'female'}
       />
     </>
   );

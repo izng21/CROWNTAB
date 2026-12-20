@@ -97,6 +97,7 @@ export const initialContestants: Contestant[] = [
     number: 1,
     name: 'Elena Solis',
     representing: 'Georgia',
+    division: 'female',
     age: 24,
     height: "5'9\"",
     hometown: 'Atlanta, GA',
@@ -110,6 +111,7 @@ export const initialContestants: Contestant[] = [
     number: 2,
     name: 'Maya Chen',
     representing: 'California',
+    division: 'female',
     age: 23,
     height: "5'8\"",
     hometown: 'San Francisco, CA',
@@ -123,6 +125,7 @@ export const initialContestants: Contestant[] = [
     number: 3,
     name: 'Amara Okoro',
     representing: 'Texas',
+    division: 'female',
     age: 25,
     height: "5'10\"",
     hometown: 'Houston, TX',
@@ -136,6 +139,7 @@ export const initialContestants: Contestant[] = [
     number: 4,
     name: 'Sofia Martinez',
     representing: 'Florida',
+    division: 'female',
     age: 26,
     height: "5'9\"",
     hometown: 'Miami, FL',
@@ -149,6 +153,7 @@ export const initialContestants: Contestant[] = [
     number: 5,
     name: 'Chloe Vance',
     representing: 'New York',
+    division: 'female',
     age: 24,
     height: "5'11\"",
     hometown: 'New York, NY',
@@ -161,6 +166,7 @@ export const initialContestants: Contestant[] = [
     number: 6,
     name: 'Isabella Rossi',
     representing: 'Illinois',
+    division: 'female',
     age: 22,
     height: "5'7\"",
     hometown: 'Chicago, IL',
@@ -173,6 +179,7 @@ export const initialContestants: Contestant[] = [
     number: 7,
     name: 'Nicole Sterling',
     representing: 'Washington',
+    division: 'female',
     age: 25,
     height: "5'8\"",
     hometown: 'Seattle, WA',
@@ -185,12 +192,68 @@ export const initialContestants: Contestant[] = [
     number: 8,
     name: 'Victoria Laurent',
     representing: 'Hawaii',
+    division: 'female',
     age: 23,
     height: "5'9\"",
     hometown: 'Honolulu, HI',
     advocacy: 'Coral Reef Conservation & Indigenous Marine Knowledge',
     photoUrl: '',
     status: 'semi_finalist'
+  },
+  {
+    id: 'm_01',
+    number: 1,
+    name: 'Mateo Alvarez',
+    representing: 'California',
+    division: 'male',
+    age: 25,
+    height: "6'1\"",
+    hometown: 'San Diego, CA',
+    advocacy: 'Youth Sports Accessibility & Mental Resilience Programs',
+    photoUrl: '',
+    status: 'finalist',
+    specialAwards: ['Best in Formal Wear']
+  },
+  {
+    id: 'm_02',
+    number: 2,
+    name: 'Liam Carter',
+    representing: 'Texas',
+    division: 'male',
+    age: 26,
+    height: "6'2\"",
+    hometown: 'Austin, TX',
+    advocacy: 'Clean Water Engineering & Rural Community Infrastructure',
+    photoUrl: '',
+    status: 'finalist',
+    specialAwards: ['Mr. Photogenic']
+  },
+  {
+    id: 'm_03',
+    number: 3,
+    name: 'Kenji Takahashi',
+    representing: 'Washington',
+    division: 'male',
+    age: 24,
+    height: "6'0\"",
+    hometown: 'Seattle, WA',
+    advocacy: 'Digital Literacy & Tech Scholarships for First-Gen Students',
+    photoUrl: '',
+    status: 'finalist',
+    specialAwards: ['Mr. Congeniality']
+  },
+  {
+    id: 'm_04',
+    number: 4,
+    name: 'Gabriel Santos',
+    representing: 'New York',
+    division: 'male',
+    age: 25,
+    height: "6'1\"",
+    hometown: 'Brooklyn, NY',
+    advocacy: 'Urban Music Education & Youth Creative Mentorship',
+    photoUrl: '',
+    status: 'finalist'
   }
 ];
 
@@ -275,7 +338,11 @@ export function generateInitialScores(): ScoreEntry[] {
     c_05: { sw: 91, eg: 92, ad: 92 }, // Chloe Vance
     c_06: { sw: 89, eg: 88, ad: 89 }, // Isabella Rossi
     c_07: { sw: 88, eg: 89, ad: 87 }, // Nicole Sterling
-    c_08: { sw: 87, eg: 86, ad: 88 }  // Victoria Laurent
+    c_08: { sw: 87, eg: 86, ad: 88 }, // Victoria Laurent
+    m_01: { sw: 95, eg: 96, ad: 94 }, // Mateo Alvarez
+    m_02: { sw: 94, eg: 93, ad: 96 }, // Liam Carter
+    m_03: { sw: 92, eg: 95, ad: 95 }, // Kenji Takahashi
+    m_04: { sw: 91, eg: 92, ad: 90 }  // Gabriel Santos
   };
 
   pastSegments.forEach((segment) => {

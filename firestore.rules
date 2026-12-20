@@ -154,7 +154,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'number', 'name', 'representing', 'age', 'status', 'isPublished', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'pageantId', 'ownerId', 'number', 'name', 'representing', 'age',
-          'height', 'hometown', 'advocacy', 'photoUrl', 'status', 'specialAwards',
+          'height', 'hometown', 'advocacy', 'photoUrl', 'status', 'division', 'specialAwards',
           'isPublished', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -169,6 +169,7 @@ service cloud.firestore {
         && (!('advocacy' in data) || (data.advocacy is string && data.advocacy.size() <= 500))
         && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048))
         && data.status in ['active', 'semi_finalist', 'finalist', 'eliminated', 'crowned_winner']
+        && (!('division' in data) || data.division in ['female', 'male'])
         && (!('specialAwards' in data) || (
           data.specialAwards is list
           && data.specialAwards.size() <= 10
@@ -452,7 +453,7 @@ service cloud.firestore {
           && (isAdmin() || isPageantOwner(pageantId))
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'number', 'name', 'representing', 'age', 'height', 'hometown',
-            'advocacy', 'photoUrl', 'status', 'specialAwards', 'isPublished', 'updatedAt'
+            'advocacy', 'photoUrl', 'status', 'division', 'specialAwards', 'isPublished', 'updatedAt'
           ]);
         allow delete: if isValidId(pageantId) && isValidId(contestantId)
           && isVerified()
