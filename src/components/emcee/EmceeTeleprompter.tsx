@@ -46,11 +46,11 @@ export const EmceeTeleprompter: React.FC = () => {
       {/* Emcee Header Banner */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
             <Mic className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-semibold text-purple-400 uppercase tracking-wider">
+            <div className="text-xs font-semibold text-rose-400 uppercase tracking-wider">
               Stage Teleprompter & Host Deck
             </div>
             <h1 className="font-serif text-xl sm:text-2xl font-bold text-slate-100">
@@ -62,7 +62,7 @@ export const EmceeTeleprompter: React.FC = () => {
         <div className="text-xs text-slate-400 flex items-center gap-3">
           <span>Current Round: <strong className="text-amber-400">{activeSegment.name}</strong></span>
           <span aria-hidden="true">·</span>
-          <span>Certified: <strong className="text-emerald-400">{eventConfig.auditorCertified ? 'YES' : 'PENDING'}</strong></span>
+          <span>Certified: <strong className="text-blue-400">{eventConfig.auditorCertified ? 'YES' : 'PENDING'}</strong></span>
         </div>
       </div>
 
@@ -116,7 +116,7 @@ export const EmceeTeleprompter: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2 text-slate-500">
-                <div className="text-xs font-mono uppercase tracking-widest text-slate-600">Envelope #1</div>
+                <div className="text-xs font-mono uppercase tracking-widest text-slate-400">Envelope #1</div>
                 <div className="font-serif text-lg font-bold text-slate-400">2nd Runner Up</div>
                 <p className="text-xs">Sealed by Scrutineer</p>
               </div>
@@ -153,7 +153,7 @@ export const EmceeTeleprompter: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2 text-slate-500">
-                <div className="text-xs font-mono uppercase tracking-widest text-slate-600">Envelope #2</div>
+                <div className="text-xs font-mono uppercase tracking-widest text-slate-400">Envelope #2</div>
                 <div className="font-serif text-lg font-bold text-slate-400">1st Runner Up</div>
                 <p className="text-xs">Sealed by Scrutineer</p>
               </div>
@@ -220,7 +220,7 @@ export const EmceeTeleprompter: React.FC = () => {
             </button>
           ) : (
             <div className="text-center space-y-2">
-              <div className="text-sm font-semibold text-emerald-400 flex items-center justify-center gap-2">
+              <div className="text-sm font-semibold text-blue-300 flex items-center justify-center gap-2">
                 <CheckCircle2 className="w-4 h-4" />
                 All Finalists Announced & Crowned!
               </div>

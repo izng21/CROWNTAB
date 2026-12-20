@@ -1,6 +1,7 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { PageantProvider, usePageant } from './context/PageantContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { HeaderNav } from './components/common/HeaderNav';
 import { OfflineSyncBanner } from './components/common/OfflineSyncBanner';
@@ -86,9 +87,11 @@ const MainAppContent: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <PageantProvider>
-        <MainAppContent />
-      </PageantProvider>
+      <ThemeProvider>
+        <PageantProvider>
+          <MainAppContent />
+        </PageantProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

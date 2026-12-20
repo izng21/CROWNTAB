@@ -5,12 +5,211 @@
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-serif: 'Cinzel', Georgia, serif;
   --font-mono: 'JetBrains Mono', monospace;
+
+  /* Dark Mode Defaults (Royal Velvet Maroon & Crisp White Typography) */
+  --color-slate-50: #fffafa;
+  --color-slate-100: #ffffff;
+  --color-slate-200: #faf5f6;
+  --color-slate-300: #f5eaec;
+  --color-slate-400: #e8d5d9;
+  --color-slate-500: #d1aeb6;
+  --color-slate-600: #8f354c;
+  --color-slate-700: #6b1e32;
+  --color-slate-750: #561728;
+  --color-slate-800: #471220;
+  --color-slate-850: #360c18;
+  --color-slate-900: #2c0a13;
+  --color-slate-950: #1c060c;
+
+  /* Golden Yellow (Gold) Primary Accent */
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fff3c4;
+  --color-amber-200: #ffe57f;
+  --color-amber-300: #ffd84d;
+  --color-amber-400: #f7c61e;
+  --color-amber-500: #e0aa0f;
+  --color-amber-600: #b8860b;
+  --color-amber-700: #926808;
+  --color-amber-800: #6f4d06;
+  --color-amber-900: #4c3404;
+  --color-amber-950: #2e1d04;
+
+  /* Ceremonial Red Accent */
+  --color-rose-50: #fef2f2;
+  --color-rose-100: #fee2e2;
+  --color-rose-200: #fecaca;
+  --color-rose-300: #fca5a5;
+  --color-rose-400: #f87171;
+  --color-rose-500: #dc2626;
+  --color-rose-600: #b91c1c;
+  --color-rose-700: #991b1b;
+  --color-rose-800: #7f1d1d;
+  --color-rose-900: #611212;
+  --color-rose-950: #450a0a;
+
+  /* Royal Blue Accent */
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #2563eb;
+  --color-blue-600: #1d4ed8;
+  --color-blue-700: #1e40af;
+  --color-blue-800: #1e3a8a;
+  --color-blue-900: #172554;
+  --color-blue-950: #0f172a;
+}
+
+/* Light Mode: Warm Porcelain Ivory, Deep Maroon Ink, Burnished Gold, Ceremonial Red & Royal Blue */
+html:not(.dark) {
+  color-scheme: light;
+  --color-slate-50: #ffffff;
+  --color-slate-100: #230810;
+  --color-slate-200: #350f1a;
+  --color-slate-300: #4a1927;
+  --color-slate-400: #5c2635;
+  --color-slate-500: #784350;
+  --color-slate-600: #9c6d75;
+  --color-slate-700: #cfb5ac;
+  --color-slate-750: #decbc4;
+  --color-slate-800: #e7d9d4;
+  --color-slate-850: #f6efec;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f8f3f0;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 @layer base {
   * {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(247, 198, 30, 0.14);
   }
+  html:not(.dark) * {
+    border-color: rgba(71, 18, 32, 0.12);
+  }
+  body {
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+
+/* Light mode polish: keep gold/red/blue text and tinted surfaces high-contrast on ivory & white */
+html:not(.dark) header {
+  background-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 0 rgba(71, 18, 32, 0.08);
+}
+
+html:not(.dark) footer {
+  background-color: #ffffff;
+}
+
+html:not(.dark) ::selection {
+  background-color: #f7c61e;
+  color: #230810;
+}
+
+/* Burnished gold ink for light mode readability */
+html:not(.dark) .text-amber-200,
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-amber-400,
+html:not(.dark) .text-amber-400\/80,
+html:not(.dark) .text-amber-400\/60,
+html:not(.dark) .text-amber-500 {
+  color: #8a5b00;
+}
+
+html:not(.dark) .hover\:text-amber-400:hover {
+  color: #6f4800;
+}
+
+/* Royal blue ink for light mode readability */
+html:not(.dark) .text-blue-200,
+html:not(.dark) .text-blue-300,
+html:not(.dark) .text-blue-400 {
+  color: #1e40af;
+}
+
+/* Ceremonial red ink for light mode readability */
+html:not(.dark) .text-rose-200,
+html:not(.dark) .text-rose-300,
+html:not(.dark) .text-rose-400 {
+  color: #991b1b;
+}
+
+html:not(.dark) .hover\:text-rose-300:hover {
+  color: #7f1d1d;
+}
+
+/* Deep maroon ink on solid golden yellow buttons and badges */
+html:not(.dark) .bg-amber-400.text-slate-950,
+html:not(.dark) .bg-amber-300.text-slate-950,
+html:not(.dark) .bg-amber-500.text-slate-950,
+html:not(.dark) .from-amber-500.to-amber-300.text-slate-950,
+html:not(.dark) .text-slate-950.bg-amber-400,
+html:not(.dark) .hover\:text-slate-950:hover {
+  color: #230810;
+}
+
+/* Soft tinted surfaces in light mode (replace dark-mode *-950 washes) */
+html:not(.dark) .bg-amber-950\/20,
+html:not(.dark) .bg-amber-950\/40 {
+  background-color: rgba(254, 243, 199, 0.72);
+}
+
+html:not(.dark) .from-amber-950\/30,
+html:not(.dark) .from-amber-950\/50 {
+  --tw-gradient-from: rgba(254, 243, 199, 0.85);
+}
+
+html:not(.dark) .border-amber-800\/60,
+html:not(.dark) .border-amber-700\/60,
+html:not(.dark) .border-amber-500\/30,
+html:not(.dark) .border-amber-500\/40 {
+  border-color: rgba(184, 134, 11, 0.42);
+}
+
+html:not(.dark) .bg-amber-500\/10,
+html:not(.dark) .bg-amber-500\/15 {
+  background-color: rgba(247, 198, 30, 0.14);
+}
+
+html:not(.dark) .bg-blue-950\/30 {
+  background-color: rgba(219, 234, 254, 0.65);
+}
+
+html:not(.dark) .bg-blue-500\/15,
+html:not(.dark) .bg-blue-500\/10 {
+  background-color: rgba(37, 99, 235, 0.1);
+}
+
+html:not(.dark) .border-blue-400\/30,
+html:not(.dark) .border-blue-400\/35,
+html:not(.dark) .border-blue-400\/40 {
+  border-color: rgba(30, 64, 175, 0.3);
+}
+
+html:not(.dark) .bg-rose-950\/40 {
+  background-color: rgba(254, 226, 226, 0.8);
+}
+
+html:not(.dark) .bg-rose-500\/10,
+html:not(.dark) .bg-rose-500\/15 {
+  background-color: rgba(220, 38, 38, 0.09);
+}
+
+html:not(.dark) .border-rose-500\/30,
+html:not(.dark) .border-rose-500\/20 {
+  border-color: rgba(185, 28, 28, 0.3);
+}
+
+/* Lighter, refined shadows for ivory cards */
+html:not(.dark) .shadow-xl,
+html:not(.dark) .shadow-2xl {
+  box-shadow: 0 10px 28px -10px rgba(71, 18, 32, 0.14), 0 4px 10px -4px rgba(71, 18, 32, 0.08);
 }
 
 /* Custom scrollbars for high-density tables */
@@ -19,20 +218,30 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(28, 6, 12, 0.85);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.4);
+  background: rgba(143, 53, 76, 0.7);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(217, 119, 6, 0.6);
+  background: rgba(247, 198, 30, 0.8);
+}
+
+html:not(.dark) ::-webkit-scrollbar-track {
+  background: rgba(231, 217, 212, 0.55);
+}
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(120, 67, 80, 0.45);
+}
+html:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: rgba(138, 91, 0, 0.75);
 }
 
 @media print {
   body {
     background: white !important;
-    color: black !important;
+    color: #1c060c !important;
   }
   .no-print {
     display: none !important;

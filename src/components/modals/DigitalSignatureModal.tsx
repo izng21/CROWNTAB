@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { ShieldCheck, X, RotateCcw, Check } from 'lucide-react';
 import { sounds } from '../../utils/soundEffects';
+import { useTheme } from '../../context/ThemeContext';
 
 interface DigitalSignatureModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
   signeeName,
   signeeRole
 }) => {
+  const { theme } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(false);
@@ -40,12 +42,12 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
             ctx.lineWidth = 2.5;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.strokeStyle = '#f59e0b'; // amber gold
+            ctx.strokeStyle = theme === 'dark' ? '#f7c61e' : '#471220';
           }
         }
       }, 50);
     }
-  }, [isOpen, signeeName]);
+  }, [isOpen, signeeName, theme]);
 
   if (!isOpen) return null;
 
@@ -107,7 +109,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1c060c]/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-slate-100">
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
@@ -207,7 +209,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+            className="px-4 py-2 text-xs font-medium text-slate-300 hover:text-slate-100 transition-colors"
           >
             Cancel
           </button>

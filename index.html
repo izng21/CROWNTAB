@@ -1,8 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#1c060c" />
+    <script>
+      try {
+        if (localStorage.getItem('crowntab_theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#f8f3f0');
+        }
+      } catch (e) {}
+    </script>
     <title>CrownTab Pageant Tabulation System</title>
     <meta name="description" content="Professional web-based pageant tabulation platform featuring real-time judge scoring, automated ranking, offline sync, role-based access, and exportable audit reports." />
     <meta property="og:title" content="CrownTab Pageant Tabulation System" />

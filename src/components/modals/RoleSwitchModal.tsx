@@ -35,11 +35,11 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
       case 'admin':
         return <Crown className="w-4 h-4 text-amber-400" />;
       case 'judge':
-        return <Award className="w-4 h-4 text-emerald-400" />;
+        return <Award className="w-4 h-4 text-blue-400" />;
       case 'auditor':
-        return <ShieldCheck className="w-4 h-4 text-blue-400" />;
+        return <ShieldCheck className="w-4 h-4 text-blue-300" />;
       case 'emcee':
-        return <Mic className="w-4 h-4 text-purple-400" />;
+        return <Mic className="w-4 h-4 text-rose-400" />;
     }
   };
 
@@ -76,7 +76,7 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1c060c]/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-slate-100 space-y-5 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
           <div>
@@ -99,7 +99,7 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
         {/* Section 1: Judges (No Login Required) */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between text-[11px] uppercase tracking-wider font-semibold">
-            <span className="text-emerald-400">Board of Judges</span>
+            <span className="text-blue-400">Board of Judges</span>
             <span className="text-slate-400">No login required</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

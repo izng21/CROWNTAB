@@ -175,7 +175,7 @@ export const OrganizerDashboard: React.FC = () => {
               className={`p-2.5 rounded-xl border transition-colors shrink-0 ${
                 currentViewSegment.isLocked
                   ? 'bg-rose-500/10 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'
-                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                  : 'bg-blue-500/15 border-blue-400/35 text-blue-300 hover:bg-blue-500/25'
               }`}
             >
               {currentViewSegment.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
@@ -224,8 +224,8 @@ export const OrganizerDashboard: React.FC = () => {
           </label>
           <div className="flex items-center gap-2 h-10 px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs">
             {eventConfig.auditorCertified ? (
-              <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="flex items-center gap-1.5 text-blue-300 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" />
                 <span>Auditor Certified & Sealed</span>
               </span>
             ) : (
@@ -262,7 +262,7 @@ export const OrganizerDashboard: React.FC = () => {
               key={judge.id}
               className={`p-3.5 rounded-xl border space-y-2.5 ${
                 isFinished
-                  ? 'bg-emerald-950/20 border-emerald-500/30'
+                  ? 'bg-blue-950/30 border-blue-400/35'
                   : completedCount > 0
                   ? 'bg-amber-950/20 border-amber-500/30'
                   : 'bg-slate-950/50 border-slate-800'
@@ -276,7 +276,7 @@ export const OrganizerDashboard: React.FC = () => {
                   <div className="text-xs font-semibold text-slate-200 truncate">{judge.name}</div>
                 </div>
                 {isFinished ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
                 ) : (
                   <Clock className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
                 )}
@@ -291,7 +291,7 @@ export const OrganizerDashboard: React.FC = () => {
                 <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className={`h-full transition-all duration-500 ${
-                      isFinished ? 'bg-emerald-400' : 'bg-amber-400'
+                      isFinished ? 'bg-blue-500' : 'bg-amber-400'
                     }`}
                     style={{ width: `${percentage}%` }}
                   />
@@ -317,7 +317,7 @@ export const OrganizerDashboard: React.FC = () => {
             </p>
           </div>
           <div className="text-xs text-slate-400 flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-400 inline-block" />
             <span>Submitted</span>
             <span className="w-2.5 h-2.5 rounded-full bg-slate-700 inline-block ml-2" />
             <span>Pending</span>
@@ -411,7 +411,7 @@ export const OrganizerDashboard: React.FC = () => {
                             <span
                               className={`${
                                 isDropped
-                                  ? 'line-through text-slate-600'
+                                  ? 'line-through text-slate-500'
                                   : 'text-slate-200 font-medium'
                               }`}
                               title={isDropped ? 'Dropped Olympic High/Low' : undefined}
@@ -419,7 +419,7 @@ export const OrganizerDashboard: React.FC = () => {
                               {val.toFixed(1)}
                             </span>
                           ) : (
-                            <span className="text-slate-600 font-mono">-</span>
+                            <span className="text-slate-500 font-mono">-</span>
                           )}
                         </td>
                       );

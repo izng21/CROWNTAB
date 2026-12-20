@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { usePageant } from '../../context/PageantContext';
-import { Crown, User, Volume2, VolumeX, RefreshCw, Settings, LogIn, LogOut } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
+import { Crown, User, Volume2, VolumeX, RefreshCw, Settings, LogIn, LogOut, Sun, Moon } from 'lucide-react';
 import { RoleSwitchModal } from '../modals/RoleSwitchModal';
 import { PageantConfigModal } from '../modals/PageantConfigModal';
 import { sounds } from '../../utils/soundEffects';
@@ -21,6 +22,7 @@ export const HeaderNav: React.FC = () => {
     resetDemoData
   } = usePageant();
 
+  const { theme, toggleTheme } = useTheme();
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const isJudgeView = !isOrganizerAuthenticated || currentUser.role === 'judge';
@@ -105,6 +107,20 @@ export const HeaderNav: React.FC = () => {
                 <span className="hidden sm:inline">Pageant Setup</span>
               </button>
             )}
+
+            {/* Theme Toggle (Light / Dark Mode) */}
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTap();
+                toggleTheme();
+              }}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-900 transition-colors"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+            </button>
 
             {/* Audio Toggle */}
             <button

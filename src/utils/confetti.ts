@@ -24,7 +24,7 @@ export function triggerConfetti(originX = 0.5, originY = 0.5) {
   const width = (canvas.width = window.innerWidth * dpr);
   const height = (canvas.height = window.innerHeight * dpr);
 
-  const colors = ['#f59e0b', '#d97706', '#fbbf24', '#38bdf8', '#818cf8', '#f43f5e', '#ffffff'];
+  const colors = ['#f7c61e', '#e0aa0f', '#ffd84d', '#dc2626', '#2563eb', '#6b1e32', '#ffffff'];
   const particleCount = 120;
   const particles: Array<{
     x: number;

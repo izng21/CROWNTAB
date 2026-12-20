@@ -41,7 +41,7 @@ export const OfflineSyncBanner: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             {isOnline ? (
-              <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+              <span className="flex items-center gap-1.5 text-blue-400 font-medium">
                 <Wifi className="w-3.5 h-3.5" />
                 <span>
                   {cloudSyncEnabled
@@ -84,7 +84,7 @@ export const OfflineSyncBanner: React.FC = () => {
         {/* Right: Offline Queue & Sync CTA */}
         <div className="flex items-center gap-3">
           {syncMessage ? (
-            <span className="flex items-center gap-1 text-emerald-400 font-medium">
+            <span className="flex items-center gap-1 text-blue-300 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" />
               {syncMessage}
             </span>

@@ -49,7 +49,7 @@ export const JudgeCandidateProfile: React.FC<JudgeCandidateProfileProps> = ({
               <div className="text-xs text-slate-400 mt-1">{contestant.representing}</div>
             </div>
           )}
-          <div className="absolute top-3 left-3 px-3 py-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-700/60 font-mono font-bold text-amber-400 text-sm">
+          <div className="absolute top-3 left-3 px-3 py-1 bg-[#1c060c]/85 backdrop-blur-md rounded-lg border border-[#f7c61e]/40 font-mono font-bold text-[#f7c61e] text-sm">
             #{contestant.number}
           </div>
         </div>

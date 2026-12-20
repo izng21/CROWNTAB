@@ -200,7 +200,7 @@ export const RankingsTable: React.FC = () => {
                             {segScore.effectiveScore.toFixed(2)}
                           </span>
                         ) : (
-                          <span className="text-slate-600">-</span>
+                          <span className="text-slate-500">-</span>
                         )}
                       </td>
                     );

@@ -200,7 +200,7 @@ export const JudgeScoringPad: React.FC = () => {
                 Locked
               </span>
             ) : (
-              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-300 border border-blue-400/30">
                 <CheckCircle className="w-3.5 h-3.5" />
                 Live Scoring
               </span>
@@ -248,7 +248,7 @@ export const JudgeScoringPad: React.FC = () => {
                   isSelected
                     ? 'bg-amber-500/15 border-amber-500/50 shadow-lg shadow-amber-500/5'
                     : isScored
-                    ? 'bg-slate-900 border-emerald-500/30 hover:border-slate-700'
+                    ? 'bg-slate-900 border-blue-400/40 hover:border-slate-700'
                     : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
                 }`}
               >
@@ -266,7 +266,7 @@ export const JudgeScoringPad: React.FC = () => {
                     </div>
                   )}
                   {isScored && (
-                    <div className="absolute top-0 right-0 bg-emerald-500 text-slate-950 p-0.5 rounded-bl">
+                    <div className="absolute top-0 right-0 bg-blue-600 text-white p-0.5 rounded-bl">
                       <CheckCircle className="w-2.5 h-2.5" />
                     </div>
                   )}
@@ -303,11 +303,11 @@ export const JudgeScoringPad: React.FC = () => {
                 <div className="text-xs text-slate-400 mt-1">{activeContestant?.representing}</div>
               </div>
             )}
-            <div className="absolute top-3 left-3 px-3 py-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-slate-700/60 font-mono font-bold text-amber-400 text-sm">
+            <div className="absolute top-3 left-3 px-3 py-1 bg-[#1c060c]/85 backdrop-blur-md rounded-lg border border-[#f7c61e]/40 font-mono font-bold text-[#f7c61e] text-sm">
               #{activeContestant?.number}
             </div>
             {existingScore && (
-              <div className="absolute top-3 right-3 px-3 py-1 bg-emerald-950/80 backdrop-blur-md rounded-lg border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5">
+              <div className="absolute top-3 right-3 px-3 py-1 bg-[#172554]/90 backdrop-blur-md rounded-lg border border-[#60a5fa]/50 text-[#dbeafe] text-xs font-semibold flex items-center gap-1.5">
                 <CheckCircle className="w-3.5 h-3.5" />
                 Scored: {existingScore.totalScore.toFixed(2)} pts
               </div>
@@ -481,14 +481,14 @@ export const JudgeScoringPad: React.FC = () => {
               disabled={activeSegment.isLocked}
               onChange={(e) => setRemarks(e.target.value)}
               placeholder="e.g. Poised delivery, exceptional advocacy relevance, commanding stage presence..."
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500 disabled:opacity-40"
             />
           </div>
 
           {/* Feedback Banner */}
           {submittedFeedback && (
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-center gap-2 animate-in fade-in">
-              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+            <div className="p-3 bg-blue-500/15 border border-blue-400/35 rounded-xl text-xs text-blue-200 flex items-center gap-2 animate-in fade-in">
+              <CheckCircle className="w-4 h-4 shrink-0 text-blue-400" />
               <span>{submittedFeedback}</span>
             </div>
           )}
