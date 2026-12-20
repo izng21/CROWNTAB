@@ -301,11 +301,17 @@ service cloud.firestore {
     }
 
     match /pageants/{pageantId} {
+      // Published pageant metadata is readable by unauthenticated judge tablets.
       allow get: if isValidId(pageantId)
-        && isVerified()
-        && (resource == null || isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
-      allow list: if isVerified()
-        && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+        && (
+          resource == null
+          || existing().isPublished == true
+          || isAdmin()
+          || (isVerified() && existing().ownerId == request.auth.uid)
+        );
+      allow list: if existing().isPublished == true
+        || isBootstrappedAdmin()
+        || (isVerified() && existing().ownerId == request.auth.uid);
       allow create: if isValidId(pageantId)
         && isVerified()
         && isValidPageantEvent(incoming())
@@ -330,12 +336,19 @@ service cloud.firestore {
       allow delete: if isValidId(pageantId) && isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
 
       match /judges/{judgeId} {
+        // Published judge seats are readable by unauthenticated judge tablets.
         allow get: if isValidId(pageantId) && isValidId(judgeId)
-          && isVerified()
-          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow list: if isValidId(pageantId)
-          && isVerified()
-          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isBootstrappedAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow create: if isValidId(pageantId) && isValidId(judgeId)
           && isVerified()
           && isValidJudgeSeat(incoming())
@@ -364,12 +377,19 @@ service cloud.firestore {
       }
 
       match /segments/{segmentId} {
+        // Published segments & rubrics are readable by unauthenticated judge tablets.
         allow get: if isValidId(pageantId) && isValidId(segmentId)
-          && isVerified()
-          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow list: if isValidId(pageantId)
-          && isVerified()
-          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isBootstrappedAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow create: if isValidId(pageantId) && isValidId(segmentId)
           && isVerified()
           && isValidSegment(incoming())
@@ -398,12 +418,19 @@ service cloud.firestore {
       }
 
       match /contestants/{contestantId} {
+        // Published contestant profiles are readable by unauthenticated judge tablets.
         allow get: if isValidId(pageantId) && isValidId(contestantId)
-          && isVerified()
-          && (isAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow list: if isValidId(pageantId)
-          && isVerified()
-          && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || existing().isPublished == true);
+          && (
+            existing().isPublished == true
+            || isBootstrappedAdmin()
+            || (isVerified() && existing().ownerId == request.auth.uid)
+          );
         allow create: if isValidId(pageantId) && isValidId(contestantId)
           && isVerified()
           && isValidContestant(incoming())
@@ -433,43 +460,54 @@ service cloud.firestore {
       }
 
       match /scores/{scoreId} {
+        // Submitted/verified scores power the Judge Leaderboard without requiring login.
         allow get: if isValidId(pageantId) && isValidId(scoreId)
-          && isVerified()
           && (
-            isAdmin()
-            || existing().authorUid == request.auth.uid
-            || existing().ownerId == request.auth.uid
+            resource == null
             || existing().status in ['submitted', 'verified']
+            || isAdmin()
+            || (isVerified() && (existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid))
           );
         allow list: if isValidId(pageantId)
-          && isVerified()
           && (
-            isBootstrappedAdmin()
-            || existing().authorUid == request.auth.uid
-            || existing().ownerId == request.auth.uid
-            || existing().status in ['submitted', 'verified']
+            existing().status in ['submitted', 'verified']
+            || isBootstrappedAdmin()
+            || (isVerified() && (existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid))
           );
         allow create: if isValidId(pageantId) && isValidId(scoreId)
-          && isVerified()
           && isValidScoreEntry(incoming())
           && exists(/databases/$(database)/documents/pageants/$(pageantId))
           && exists(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId))
           && exists(/databases/$(database)/documents/pageants/$(pageantId)/contestants/$(incoming().contestantId))
+          && exists(/databases/$(database)/documents/pageants/$(pageantId)/judges/$(incoming().judgeId))
           && incoming().id == scoreId
+          && incoming().id == 'score_' + incoming().segmentId + '_' + incoming().contestantId + '_' + incoming().judgeId
           && incoming().pageantId == pageantId
           && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
-          && incoming().authorUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && (
-            isAdmin()
+            (
+              isVerified()
+              && incoming().authorUid == request.auth.uid
+              && (
+                isAdmin()
+                || isPageantOwner(pageantId)
+                || (
+                  get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId)).data.isLocked == false
+                  && incoming().status in ['draft', 'submitted']
+                )
+              )
+            )
             || (
-              get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId)).data.isLocked == false
-              && incoming().status in ['draft', 'submitted']
+              !isSignedIn()
+              && incoming().authorUid == 'guest_' + incoming().judgeId
+              && get(/databases/$(database)/documents/pageants/$(pageantId)).data.isPublished == true
+              && get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(incoming().segmentId)).data.isLocked == false
+              && incoming().status == 'submitted'
             )
           );
         allow update: if isValidId(pageantId) && isValidId(scoreId)
-          && isVerified()
           && isValidScoreEntry(incoming())
           && incoming().id == existing().id
           && incoming().pageantId == existing().pageantId
@@ -480,25 +518,34 @@ service cloud.firestore {
           && incoming().segmentId == existing().segmentId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && (
-            isAdmin()
-            || (
-              existing().authorUid == request.auth.uid
-              && existing().status != 'verified'
-              && get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(existing().segmentId)).data.isLocked == false
-              && incoming().status in ['draft', 'submitted']
-            )
-          )
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'scores', 'totalScore', 'remarks', 'submittedAt', 'status',
             'digitalSignature', 'signatureTimestamp', 'updatedAt'
-          ]);
+          ])
+          && (
+            isAdmin()
+            || isPageantOwner(pageantId)
+            || (
+              existing().status != 'verified'
+              && get(/databases/$(database)/documents/pageants/$(pageantId)/segments/$(existing().segmentId)).data.isLocked == false
+              && incoming().status == 'submitted'
+              && (
+                (isVerified() && existing().authorUid == request.auth.uid)
+                || (
+                  !isSignedIn()
+                  && get(/databases/$(database)/documents/pageants/$(pageantId)).data.isPublished == true
+                  && existing().status == 'submitted'
+                )
+              )
+            )
+          );
         allow delete: if isValidId(pageantId) && isValidId(scoreId)
           && isVerified()
           && (isAdmin() || isPageantOwner(pageantId));
       }
 
       match /auditLogs/{logId} {
+        // Audit log reads remain strictly restricted to authenticated organizers/admins.
         allow get: if isValidId(pageantId) && isValidId(logId)
           && isVerified()
           && (isAdmin() || existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid);
@@ -506,14 +553,23 @@ service cloud.firestore {
           && isVerified()
           && (isBootstrappedAdmin() || existing().authorUid == request.auth.uid || existing().ownerId == request.auth.uid);
         allow create: if isValidId(pageantId) && isValidId(logId)
-          && isVerified()
           && isValidAuditLogEntry(incoming())
           && exists(/databases/$(database)/documents/pageants/$(pageantId))
           && incoming().id == logId
           && incoming().pageantId == pageantId
           && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
-          && incoming().authorUid == request.auth.uid
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time
+          && (
+            (isVerified() && incoming().authorUid == request.auth.uid)
+            || (
+              !isSignedIn()
+              && incoming().action in ['SCORE_SUBMITTED', 'OFFLINE_SYNC_EXECUTED']
+              && incoming().userRole == 'judge'
+              && incoming().authorUid == 'guest_' + incoming().userId
+              && exists(/databases/$(database)/documents/pageants/$(pageantId)/judges/$(incoming().userId))
+              && get(/databases/$(database)/documents/pageants/$(pageantId)).data.isPublished == true
+            )
+          );
         allow update: if false;
         allow delete: if false;
       }

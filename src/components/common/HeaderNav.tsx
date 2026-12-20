@@ -8,6 +8,7 @@ import { sounds } from '../../utils/soundEffects';
 export const HeaderNav: React.FC = () => {
   const {
     authUser,
+    isOrganizerAuthenticated,
     signInWithGoogle,
     signOutUser,
     currentUser,
@@ -22,7 +23,7 @@ export const HeaderNav: React.FC = () => {
 
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  const isJudge = currentUser.role === 'judge';
+  const isJudgeView = !isOrganizerAuthenticated || currentUser.role === 'judge';
 
   // Judges ONLY see Leaderboard and Candidate Profiles / Scoring
   const judgeNavLinks = [
@@ -40,7 +41,7 @@ export const HeaderNav: React.FC = () => {
     { id: 'reports', label: 'Official Reports' },
   ] as const;
 
-  const currentNavLinks = isJudge ? judgeNavLinks : adminNavLinks;
+  const currentNavLinks = isJudgeView ? judgeNavLinks : adminNavLinks;
 
   return (
     <>
@@ -55,7 +56,7 @@ export const HeaderNav: React.FC = () => {
               <span className="font-serif font-bold text-lg tracking-wider text-slate-100 uppercase">
                 Crown<span className="text-amber-400">Tab</span>
               </span>
-              {isJudge && (
+              {isJudgeView && (
                 <span className="hidden sm:inline text-xs font-semibold text-slate-400 uppercase tracking-wider font-mono">
                   / Judge Tablet
                 </span>
@@ -92,8 +93,8 @@ export const HeaderNav: React.FC = () => {
 
           {/* Zone 3: Primary Action & Role Indicator */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {/* Pageant Setup Button for Organizers */}
-            {!isJudge && (
+            {/* Pageant Setup Button for Authenticated Organizers */}
+            {isOrganizerAuthenticated && !isJudgeView && (
               <button
                 type="button"
                 onClick={() => setIsConfigModalOpen(true)}
@@ -115,21 +116,23 @@ export const HeaderNav: React.FC = () => {
               {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-400/80" />}
             </button>
 
-            {/* Quick Reset */}
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm('Reset pageant session to factory default scores & initial status?')) {
-                  resetDemoData();
-                }
-              }}
-              title="Reset Demo Data"
-              className="p-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
+            {/* Quick Reset (Organizers Only) */}
+            {isOrganizerAuthenticated && !isJudgeView && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Reset pageant session to factory default scores & initial status?')) {
+                    resetDemoData();
+                  }
+                }}
+                title="Reset Demo Data"
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            )}
 
-            {/* Active User / Role Switcher Trigger */}
+            {/* Active User / Judge Seat Switcher Trigger */}
             <button
               type="button"
               onClick={() => setIsRoleModalOpen(true)}
@@ -154,7 +157,7 @@ export const HeaderNav: React.FC = () => {
               </div>
             </button>
 
-            {/* Firebase Auth Action */}
+            {/* Organizer Google Auth Action */}
             {authUser ? (
               <button
                 type="button"
@@ -174,11 +177,11 @@ export const HeaderNav: React.FC = () => {
                   sounds.playTap();
                   void signInWithGoogle();
                 }}
-                title="Sign in with Google to enable Cloud Firestore sync"
-                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+                title="Head Tabulator & Organizer Sign In (Judges do not need to log in)"
+                className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
-                <LogIn className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden md:inline">Cloud Sign In</span>
+                <LogIn className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Organizer Login</span>
               </button>
             )}
           </div>

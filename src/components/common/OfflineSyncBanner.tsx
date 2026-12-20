@@ -6,6 +6,7 @@ import { sounds } from '../../utils/soundEffects';
 export const OfflineSyncBanner: React.FC = () => {
   const {
     authUser,
+    isOrganizerAuthenticated,
     cloudSyncEnabled,
     isOnline,
     isSimulatedOffline,
@@ -44,8 +45,10 @@ export const OfflineSyncBanner: React.FC = () => {
                 <Wifi className="w-3.5 h-3.5" />
                 <span>
                   {cloudSyncEnabled
-                    ? `Firestore Cloud Sync Active (${authUser?.email || 'Authenticated'})`
-                    : 'Local Preview Sync Active'}
+                    ? isOrganizerAuthenticated
+                      ? `Firestore Organizer Sync (${authUser?.email || 'Authenticated'})`
+                      : 'Live Judge Tablet Sync Active'
+                    : 'Local Preview Mode'}
                 </span>
               </span>
             ) : (
@@ -57,8 +60,10 @@ export const OfflineSyncBanner: React.FC = () => {
             <span className="text-slate-500" aria-hidden="true">·</span>
             <span className="text-slate-400 hidden sm:inline">
               {cloudSyncEnabled
-                ? 'Real-time multi-device Firestore persistence with offline cache'
-                : 'Ballots stored locally in browser storage'}
+                ? isOrganizerAuthenticated
+                  ? 'Real-time multi-device Firestore persistence with offline cache'
+                  : 'No judge login required · Ballots sync live to organizer tabulation'
+                : 'Sign in as Organizer once to publish this pageant to Cloud Firestore'}
             </span>
           </div>
 

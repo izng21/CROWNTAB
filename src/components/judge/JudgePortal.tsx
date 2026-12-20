@@ -23,6 +23,8 @@ import { sounds } from '../../utils/soundEffects';
 export const JudgePortal: React.FC = () => {
   const {
     currentUser,
+    setCurrentUser,
+    judges,
     contestants,
     segments,
     scores,
@@ -162,10 +164,28 @@ export const JudgePortal: React.FC = () => {
       {/* Judge Page Top Bar & Sub-Navigation */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
         <div>
-          <div className="flex items-center gap-2 text-xs text-amber-400 font-semibold uppercase tracking-wider mb-0.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-amber-400 font-semibold uppercase tracking-wider mb-0.5">
             <span>Official Board of Judges Portal</span>
             <span aria-hidden="true">·</span>
-            <span>Judge #{judgeNumber}: {currentUser.name}</span>
+            <label htmlFor="judge-seat-select" className="sr-only">Select Judge Seat</label>
+            <select
+              id="judge-seat-select"
+              value={currentUser.id}
+              onChange={(e) => {
+                const chosen = judges.find((j) => j.id === e.target.value);
+                if (chosen) {
+                  sounds.playTap();
+                  setCurrentUser(chosen);
+                }
+              }}
+              className="bg-slate-950 border border-amber-500/30 rounded-lg px-2 py-0.5 text-xs font-semibold text-amber-300 normal-case tracking-normal focus:outline-none focus:border-amber-400 cursor-pointer"
+            >
+              {judges.map((j) => (
+                <option key={j.id} value={j.id} className="bg-slate-950 text-slate-100">
+                  Judge #{j.judgeNumber}: {j.name}
+                </option>
+              ))}
+            </select>
           </div>
           <h1 className="font-serif text-2xl font-bold text-slate-100">
             {eventConfig.eventName}

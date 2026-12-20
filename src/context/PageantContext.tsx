@@ -51,11 +51,13 @@ interface PageantContextType {
   authReady: boolean;
   authError: string | null;
   isBootstrappedAdmin: boolean;
+  isOrganizerAuthenticated: boolean;
   cloudSyncEnabled: boolean;
+  cloudPageantExists: boolean;
   isCloudLoading: boolean;
   demoBypass: boolean;
   setDemoBypass: (bypass: boolean) => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (targetUser?: User) => Promise<void>;
   signOutUser: () => Promise<void>;
 
   // Core Domain State
@@ -145,7 +147,9 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [authError, setAuthError] = useState<string | null>(null);
   const [isCloudLoading, setIsCloudLoading] = useState<boolean>(false);
   const [pageantReady, setPageantReady] = useState<boolean>(false);
+  const [cloudPageantExists, setCloudPageantExists] = useState<boolean>(false);
   const [pageantOwnerId, setPageantOwnerId] = useState<string | null>(null);
+  const pendingAuthTargetUserRef = useRef<User | null>(null);
   const [demoBypass, setDemoBypassState] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.DEMO_BYPASS) === 'true';
@@ -405,6 +409,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   // Upsert User Profile & Bootstrap Pageant on Auth Change
+  // Judges do NOT require Google Sign-In; they connect read-only to published pageant docs + ballot submission.
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setAuthUser(fbUser);
@@ -412,9 +417,36 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setAuthError(null);
 
       if (!fbUser) {
-        setPageantReady(false);
-        setPageantOwnerId(null);
-        setIsCloudLoading(false);
+        // Ensure unauthenticated devices stay in Judge Tablet mode
+        setCurrentUser((prev) =>
+          prev.role === 'judge'
+            ? prev
+            : initialUsers.find((u) => u.id === 'user_judge_1') || initialUsers[0]
+        );
+        setActiveView((prev) => (prev === 'rankings' ? 'rankings' : 'judge_pad'));
+
+        // Check if organizer has already published the pageant in Firestore
+        try {
+          const pageantSnap = await getDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID));
+          if (pageantSnap.exists()) {
+            const data = pageantSnap.data();
+            if (typeof data?.ownerId === 'string') {
+              setPageantOwnerId(data.ownerId);
+            }
+            setCloudPageantExists(true);
+            setPageantReady(true);
+          } else {
+            setCloudPageantExists(false);
+            setPageantOwnerId(null);
+            setPageantReady(false);
+          }
+        } catch (err) {
+          console.warn('Could not load published pageant state for judge tablet (using local cache):', err);
+          setCloudPageantExists(false);
+          setPageantReady(false);
+        } finally {
+          setIsCloudLoading(false);
+        }
         return;
       }
 
@@ -489,7 +521,23 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
 
         setPageantOwnerId(resolvedOwnerId);
+        setCloudPageantExists(true);
         setPageantReady(true);
+
+        // Switch to requested organizer role/view after successful sign-in
+        const pendingTarget = pendingAuthTargetUserRef.current;
+        pendingAuthTargetUserRef.current = null;
+        if (pendingTarget) {
+          setCurrentUser(pendingTarget);
+          if (pendingTarget.role === 'admin') setActiveView('organizer_dashboard');
+          else if (pendingTarget.role === 'auditor') setActiveView('audit_trail');
+          else if (pendingTarget.role === 'emcee') setActiveView('emcee_stage');
+          else setActiveView('judge_pad');
+        } else {
+          const adminProfile = initialUsers.find((u) => u.role === 'admin') || initialUsers[0];
+          setCurrentUser(adminProfile);
+          setActiveView('organizer_dashboard');
+        }
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to initialize cloud session');
       } finally {
@@ -500,9 +548,11 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => unsubscribe();
   }, [seedDefaultPageantInFirestore]);
 
-  // Attach real-time Firestore listeners ONLY when authenticated & pageant is ready
+  // Attach real-time Firestore listeners once pageant is ready
+  // - Judges (no login): pageant, judges, segments, contestants, submitted/verified scores
+  // - Organizers (Google Sign-In): all of the above + auditLogs
   useEffect(() => {
-    if (!authReady || !authUser || !pageantReady) {
+    if (!authReady || !pageantReady || !cloudPageantExists) {
       return;
     }
 
@@ -654,37 +704,40 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (err) => handleFirestoreError(err, OperationType.LIST, `${pageantPath}/scores`)
     );
 
-    // 6. Audit Logs Listener (scoped cleanly to satisfy allow list rules without composite index)
-    const auditLogsRef = collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'auditLogs');
-    const auditQuery = isBootstrappedAdmin
-      ? auditLogsRef
-      : pageantOwnerId === authUser.uid
-      ? query(auditLogsRef, where('ownerId', '==', authUser.uid))
-      : query(auditLogsRef, where('authorUid', '==', authUser.uid));
+    // 6. Audit Logs Listener (strictly authenticated organizers/admins only)
+    let unsubAuditLogs: (() => void) | null = null;
+    if (authUser) {
+      const auditLogsRef = collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'auditLogs');
+      const auditQuery = isBootstrappedAdmin
+        ? auditLogsRef
+        : pageantOwnerId === authUser.uid
+        ? query(auditLogsRef, where('ownerId', '==', authUser.uid))
+        : query(auditLogsRef, where('authorUid', '==', authUser.uid));
 
-    const unsubAuditLogs = onSnapshot(
-      auditQuery,
-      (snap) => {
-        const list: AuditLogEntry[] = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              timestamp: data.timestamp,
-              userId: data.userId,
-              userName: data.userName,
-              userRole: data.userRole,
-              action: data.action,
-              details: data.details,
-              hash: data.hash
-            };
-          })
-          .sort((a, b) => (a.timestamp > b.timestamp ? -1 : a.timestamp < b.timestamp ? 1 : 0));
+      unsubAuditLogs = onSnapshot(
+        auditQuery,
+        (snap) => {
+          const list: AuditLogEntry[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                timestamp: data.timestamp,
+                userId: data.userId,
+                userName: data.userName,
+                userRole: data.userRole,
+                action: data.action,
+                details: data.details,
+                hash: data.hash
+              };
+            })
+            .sort((a, b) => (a.timestamp > b.timestamp ? -1 : a.timestamp < b.timestamp ? 1 : 0));
 
-        setAuditLogs(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `${pageantPath}/auditLogs`)
-    );
+          setAuditLogs(list);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `${pageantPath}/auditLogs`)
+      );
+    }
 
     return () => {
       unsubPageant();
@@ -692,16 +745,18 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       unsubSegments();
       unsubContestants();
       unsubScores();
-      unsubAuditLogs();
+      if (unsubAuditLogs) unsubAuditLogs();
     };
-  }, [authReady, authUser, pageantReady, pageantOwnerId, isBootstrappedAdmin]);
+  }, [authReady, authUser, pageantReady, cloudPageantExists, pageantOwnerId, isBootstrappedAdmin]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (targetUser?: User) => {
     setAuthError(null);
+    pendingAuthTargetUserRef.current = targetUser || null;
     try {
       await signInWithGooglePopup();
       setDemoBypass(false);
     } catch (err) {
+      pendingAuthTargetUserRef.current = null;
       const msg = err instanceof Error ? err.message : 'Google Sign-In failed or was cancelled.';
       setAuthError(msg);
       throw err;
@@ -710,9 +765,24 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    pendingAuthTargetUserRef.current = null;
     await signOutFirebase();
     setDemoBypass(false);
+    const defaultJudge = initialUsers.find((u) => u.id === 'user_judge_1') || initialUsers[0];
+    setCurrentUser(defaultJudge);
+    setActiveView('judge_pad');
   }, [setDemoBypass]);
+
+  // Guard role switching so unauthenticated users remain inside Judge seats only
+  const setCurrentUserSafe = useCallback(
+    (user: User) => {
+      if (!authUser && user.role !== 'judge') {
+        return;
+      }
+      setCurrentUser(user);
+    },
+    [authUser]
+  );
 
   // Save to localStorage for offline durability
   useEffect(() => {
@@ -849,14 +919,23 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setAuditLogs((prev) => [newEntry, ...prev]);
       broadcastEvent('AUDIT_LOG', newEntry);
 
-      if (authUser && isOnline) {
+      const canWriteAsOrganizer = Boolean(authUser);
+      const canWriteAsGuestJudge =
+        !authUser &&
+        cloudPageantExists &&
+        Boolean(ownerIdRef.current) &&
+        currentUser.role === 'judge' &&
+        (action === 'SCORE_SUBMITTED' || action === 'OFFLINE_SYNC_EXECUTED');
+
+      if (isOnline && (canWriteAsOrganizer || canWriteAsGuestJudge)) {
         const logPath = `pageants/${DEFAULT_PAGEANT_ID}/auditLogs/${newEntry.id}`;
-        const ownerId = ownerIdRef.current || authUser.uid;
+        const ownerId = ownerIdRef.current || authUser?.uid || '';
+        const authorUid = authUser ? authUser.uid : `guest_${currentUser.id}`;
         void setDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'auditLogs', newEntry.id), {
           id: newEntry.id,
           pageantId: DEFAULT_PAGEANT_ID,
           ownerId,
-          authorUid: authUser.uid,
+          authorUid,
           timestamp: newEntry.timestamp,
           userId: newEntry.userId,
           userName: newEntry.userName,
@@ -868,16 +947,20 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }).catch((err) => handleFirestoreError(err, OperationType.CREATE, logPath));
       }
     },
-    [currentUser, authUser, isOnline, broadcastEvent]
+    [currentUser, authUser, cloudPageantExists, isOnline, broadcastEvent]
   );
 
   // Cloud helper: upsert ScoreEntry safely respecting create vs update rules
   const persistScoreToCloud = useCallback(
     async (score: ScoreEntry) => {
-      if (!authUser) return;
+      if (!cloudPageantExists) return;
+      const ownerId = ownerIdRef.current || authUser?.uid;
+      if (!ownerId) return;
+
       const scorePath = `pageants/${DEFAULT_PAGEANT_ID}/scores/${score.id}`;
       const scoreRef = doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', score.id);
-      const ownerId = ownerIdRef.current || authUser.uid;
+      const authorUid = authUser ? authUser.uid : `guest_${score.judgeId}`;
+      const safeStatus = authUser ? score.status : 'submitted';
 
       try {
         const existingSnap = await getDoc(scoreRef);
@@ -889,7 +972,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
             id: score.id,
             pageantId: DEFAULT_PAGEANT_ID,
             ownerId,
-            authorUid: authUser.uid,
+            authorUid,
             judgeId: score.judgeId,
             judgeName: score.judgeName,
             judgeNumber: score.judgeNumber,
@@ -898,7 +981,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
             scores: score.scores,
             totalScore: clampedTotal,
             submittedAt: score.submittedAt,
-            status: score.status,
+            status: safeStatus,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           };
@@ -911,7 +994,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
             scores: score.scores,
             totalScore: clampedTotal,
             submittedAt: score.submittedAt,
-            status: score.status,
+            status: safeStatus,
             updatedAt: serverTimestamp()
           };
           if (score.remarks !== undefined) updatePayload.remarks = score.remarks.slice(0, 1000);
@@ -923,7 +1006,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         handleFirestoreError(err, OperationType.WRITE, scorePath);
       }
     },
-    [authUser]
+    [authUser, cloudPageantExists]
   );
 
   // Submit Judge Score with Offline Queueing
@@ -959,7 +1042,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       broadcastEvent('SCORE_UPDATE', newScore);
 
-      if (authUser) {
+      if (cloudPageantExists) {
         await persistScoreToCloud(newScore);
       }
 
@@ -973,7 +1056,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       sounds.playSubmitChime();
       return { success: true, isOffline: false };
     },
-    [isOnline, authUser, contestants, segments, addAuditLog, broadcastEvent, persistScoreToCloud]
+    [isOnline, cloudPageantExists, contestants, segments, addAuditLog, broadcastEvent, persistScoreToCloud]
   );
 
   // Sync Offline Queue
@@ -994,7 +1077,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return Array.from(map.values());
     });
 
-    if (authUser && isOnline) {
+    if (cloudPageantExists && isOnline) {
       for (const s of syncedScores) {
         await persistScoreToCloud(s);
       }
@@ -1011,7 +1094,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     sounds.playSubmitChime();
     return count;
-  }, [offlineQueue, authUser, isOnline, addAuditLog, broadcastEvent, persistScoreToCloud]);
+  }, [offlineQueue, cloudPageantExists, isOnline, addAuditLog, broadcastEvent, persistScoreToCloud]);
 
   // Lock / Unlock Segment
   const toggleSegmentLock = useCallback(
@@ -1681,14 +1764,16 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         authReady,
         authError,
         isBootstrappedAdmin,
-        cloudSyncEnabled: Boolean(authUser),
+        isOrganizerAuthenticated: Boolean(authUser),
+        cloudSyncEnabled: cloudPageantExists,
+        cloudPageantExists,
         isCloudLoading,
         demoBypass,
         setDemoBypass,
         signInWithGoogle,
         signOutUser,
         currentUser,
-        setCurrentUser,
+        setCurrentUser: setCurrentUserSafe,
         users,
         contestants,
         segments,
