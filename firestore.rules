@@ -60,7 +60,7 @@ service cloud.firestore {
         && data.role in ['admin', 'judge', 'auditor', 'emcee', 'user']
         && (!('title' in data) || (data.title is string && data.title.size() <= 120))
         && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 10))
-        && (!('judgeNumber' in data) || (data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7))
+        && (!('judgeNumber' in data) || (data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 50))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -109,7 +109,7 @@ service cloud.firestore {
         && (!('auditorSignature' in data) || (data.auditorSignature is string && data.auditorSignature.size() <= 50000))
         && (!('auditorCertifiedAt' in data) || (data.auditorCertifiedAt is string && data.auditorCertifiedAt.size() <= 64))
         && (!('organizerSignature' in data) || (data.organizerSignature is string && data.organizerSignature.size() <= 50000))
-        && data.judgeCount is number && data.judgeCount >= 1 && data.judgeCount <= 7
+        && data.judgeCount is number && data.judgeCount >= 0 && data.judgeCount <= 100
         && data.isPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -117,13 +117,14 @@ service cloud.firestore {
 
     function isValidJudgeSeat(data) {
       return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'name', 'judgeNumber', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'title', 'judgeNumber', 'avatar', 'pin', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'title', 'judgeNumber', 'eventStage', 'avatar', 'pin', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.pageantId)
         && isValidId(data.ownerId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && (!('title' in data) || (data.title is string && data.title.size() <= 120))
-        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7
+        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 50
+        && (!('eventStage' in data) || data.eventStage in ['pre_pageant', 'coronation'])
         && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 10))
         && (!('pin' in data) || (data.pin is string && data.pin.size() <= 16))
         && data.isPublished is bool
@@ -133,7 +134,7 @@ service cloud.firestore {
 
     function isValidSegment(data) {
       return data.keys().hasAll(['id', 'pageantId', 'ownerId', 'name', 'weight', 'isLocked', 'phase', 'criteria', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'subtitle', 'weight', 'isLocked', 'phase', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pageantId', 'ownerId', 'name', 'subtitle', 'weight', 'isLocked', 'phase', 'eventStage', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.pageantId)
         && isValidId(data.ownerId)
@@ -142,6 +143,7 @@ service cloud.firestore {
         && data.weight is number && data.weight >= 0 && data.weight <= 100
         && data.isLocked is bool
         && data.phase in ['preliminaries', 'top10', 'top5', 'final_coronation']
+        && (!('eventStage' in data) || data.eventStage in ['pre_pageant', 'coronation'])
         && (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 50))
         && (!('applicableContestantCount' in data) || (data.applicableContestantCount is number && data.applicableContestantCount >= 1 && data.applicableContestantCount <= 200))
         && data.criteria is list && data.criteria.size() >= 1 && data.criteria.size() <= 10 && data.criteria[0] is map
@@ -198,7 +200,7 @@ service cloud.firestore {
         && isValidId(data.authorUid)
         && data.judgeId is string && data.judgeId.size() >= 1 && data.judgeId.size() <= 64
         && data.judgeName is string && data.judgeName.size() >= 1 && data.judgeName.size() <= 120
-        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 7
+        && data.judgeNumber is number && data.judgeNumber >= 1 && data.judgeNumber <= 50
         && isValidId(data.contestantId)
         && isValidId(data.segmentId)
         && data.scores is map && data.scores.size() <= 15
@@ -340,7 +342,8 @@ service cloud.firestore {
         // Published judge seats are readable by unauthenticated judge tablets.
         allow get: if isValidId(pageantId) && isValidId(judgeId)
           && (
-            existing().isPublished == true
+            resource == null
+            || existing().isPublished == true
             || isAdmin()
             || (isVerified() && existing().ownerId == request.auth.uid)
           );
@@ -350,16 +353,25 @@ service cloud.firestore {
             || isBootstrappedAdmin()
             || (isVerified() && existing().ownerId == request.auth.uid)
           );
+        // Organizers can add judges directly; unauthenticated judge tablets can self check-in
+        // for either Pre-Pageant or Coronation when the pageant is published.
         allow create: if isValidId(pageantId) && isValidId(judgeId)
-          && isVerified()
           && isValidJudgeSeat(incoming())
           && exists(/databases/$(database)/documents/pageants/$(pageantId))
           && incoming().id == judgeId
           && incoming().pageantId == pageantId
           && incoming().ownerId == get(/databases/$(database)/documents/pageants/$(pageantId)).data.ownerId
-          && (isAdmin() || isPageantOwner(pageantId))
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && (
+            (isVerified() && (isAdmin() || isPageantOwner(pageantId)))
+            || (
+              !isSignedIn()
+              && incoming().isPublished == true
+              && incoming().eventStage in ['pre_pageant', 'coronation']
+              && get(/databases/$(database)/documents/pageants/$(pageantId)).data.isPublished == true
+            )
+          );
         allow update: if isValidId(pageantId) && isValidId(judgeId)
           && isVerified()
           && isValidJudgeSeat(incoming())
@@ -370,7 +382,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (isAdmin() || isPageantOwner(pageantId))
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'title', 'judgeNumber', 'avatar', 'pin', 'isPublished', 'updatedAt'
+            'name', 'title', 'judgeNumber', 'eventStage', 'avatar', 'pin', 'isPublished', 'updatedAt'
           ]);
         allow delete: if isValidId(pageantId) && isValidId(judgeId)
           && isVerified()
@@ -411,7 +423,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (isAdmin() || isPageantOwner(pageantId))
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'subtitle', 'weight', 'isLocked', 'phase', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'updatedAt'
+            'name', 'subtitle', 'weight', 'isLocked', 'phase', 'eventStage', 'order', 'applicableContestantCount', 'criteria', 'isPublished', 'updatedAt'
           ]);
         allow delete: if isValidId(pageantId) && isValidId(segmentId)
           && isVerified()
@@ -564,7 +576,7 @@ service cloud.firestore {
             (isVerified() && incoming().authorUid == request.auth.uid)
             || (
               !isSignedIn()
-              && incoming().action in ['SCORE_SUBMITTED', 'OFFLINE_SYNC_EXECUTED']
+              && incoming().action in ['SCORE_SUBMITTED', 'OFFLINE_SYNC_EXECUTED', 'JUDGE_LOGIN']
               && incoming().userRole == 'judge'
               && incoming().authorUid == 'guest_' + incoming().userId
               && exists(/databases/$(database)/documents/pageants/$(pageantId)/judges/$(incoming().userId))

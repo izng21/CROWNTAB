@@ -19,7 +19,8 @@ export interface User {
   title: string;
   pin: string;
   avatar?: string;
-  judgeNumber?: number; // 1 to 5 for judges
+  judgeNumber?: number; // Sequential within assigned event stage
+  eventStage?: EventStage; // 'pre_pageant' or 'coronation' for judges
   isAssigned?: boolean;
 }
 
@@ -33,15 +34,18 @@ export interface Criterion {
   step: number; // e.g., 0.1 or 0.5
 }
 
+export type EventStage = 'pre_pageant' | 'coronation';
+
 export interface Segment {
   id: string;
   name: string;
   subtitle: string;
-  weight: number; // percentage in overall total (e.g., 30%)
+  weight: number; // percentage in overall total (e.g., 10%, 15%)
   criteria: Criterion[];
   isLocked: boolean;
   phase: CompetitionPhase;
-  applicableContestantCount?: number; // e.g. all (8), 5, or 3
+  eventStage?: EventStage; // 'pre_pageant' or 'coronation' (defaults to 'coronation' for legacy records)
+  applicableContestantCount?: number; // e.g. all, 5, or 3
 }
 
 export type ContestantDivision = 'female' | 'male';
@@ -120,6 +124,10 @@ export interface TabulationSummaryRow {
     };
   };
   totalWeightedScore: number;
+  prePageantWeightedScore?: number; // contribution toward overall 100% (e.g., out of 35)
+  prePageantAverage?: number; // normalized 0-100 within Pre-Pageant
+  coronationWeightedScore?: number; // contribution toward overall 100% (e.g., out of 65)
+  coronationAverage?: number; // normalized 0-100 within Coronation
   rankPoints: number; // sum of ordinal ranks across judges
   currentRank: number;
   isTied: boolean;
@@ -141,5 +149,5 @@ export interface EventConfig {
   auditorSignature?: string;
   auditorCertifiedAt?: string;
   organizerSignature?: string;
-  judgeCount: number; // 1 to 5 (or up to 7)
+  judgeCount: number; // Automatically reflects total logged judges across Pre-Pageant & Coronation
 }

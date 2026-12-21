@@ -15,7 +15,7 @@ import {
   Sparkles,
   Heart
 } from 'lucide-react';
-import { Contestant, Criterion } from '../../types/pageant';
+import { Contestant, Criterion, EventStage } from '../../types/pageant';
 import { DigitalSignatureModal } from '../modals/DigitalSignatureModal';
 import { JudgeCandidateProfile } from './JudgeCandidateProfile';
 import { sounds } from '../../utils/soundEffects';
@@ -25,6 +25,9 @@ export const JudgePortal: React.FC = () => {
     currentUser,
     setCurrentUser,
     judges,
+    prePageantJudges,
+    coronationJudges,
+    addJudge,
     contestants,
     segments,
     scores,
@@ -41,6 +44,24 @@ export const JudgePortal: React.FC = () => {
 
   // Internal judge view: 'scoring' | 'profile' | 'leaderboard'
   const [judgeView, setJudgeView] = useState<'scoring' | 'profile' | 'leaderboard'>('scoring');
+  const [leaderboardStage, setLeaderboardStage] = useState<'all' | EventStage>('all');
+  const [isCheckInOpen, setIsCheckInOpen] = useState(false);
+  const [checkInName, setCheckInName] = useState('');
+  const [checkInTitle, setCheckInTitle] = useState('');
+  const [isCheckingIn, setIsCheckingIn] = useState(false);
+
+  const prePageantSegments = useMemo(
+    () => segments.filter((s) => s.eventStage === 'pre_pageant'),
+    [segments]
+  );
+  const coronationSegments = useMemo(
+    () => segments.filter((s) => s.eventStage !== 'pre_pageant'),
+    [segments]
+  );
+  const activeEventStage: EventStage = activeSegment?.eventStage === 'pre_pageant' ? 'pre_pageant' : 'coronation';
+  const stageSegments = activeEventStage === 'pre_pageant' ? prePageantSegments : coronationSegments;
+  const prePageantWeight = useMemo(() => prePageantSegments.reduce((sum, s) => sum + s.weight, 0), [prePageantSegments]);
+  const coronationWeight = useMemo(() => coronationSegments.reduce((sum, s) => sum + s.weight, 0), [coronationSegments]);
 
   const femaleContestants = useMemo(
     () => contestants.filter((c) => (c.division || 'female') === 'female'),
@@ -207,19 +228,50 @@ export const JudgePortal: React.FC = () => {
               }}
               className="bg-slate-950 border border-amber-500/30 rounded-lg px-2 py-0.5 text-xs font-semibold text-amber-300 normal-case tracking-normal focus:outline-none focus:border-amber-400 cursor-pointer"
             >
-              {judges.map((j) => (
-                <option key={j.id} value={j.id} className="bg-slate-950 text-slate-100">
-                  Judge #{j.judgeNumber}: {j.name}
-                </option>
-              ))}
+              {prePageantJudges.length > 0 && (
+                <optgroup label={`Pre-Pageant Judges (${prePageantJudges.length})`} className="bg-slate-950 text-slate-300">
+                  {prePageantJudges.map((j) => (
+                    <option key={j.id} value={j.id} className="bg-slate-950 text-slate-100">
+                      Pre #{j.judgeNumber}: {j.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {coronationJudges.length > 0 && (
+                <optgroup label={`Coronation Judges (${coronationJudges.length})`} className="bg-slate-950 text-slate-300">
+                  {coronationJudges.map((j) => (
+                    <option key={j.id} value={j.id} className="bg-slate-950 text-slate-100">
+                      Coro #{j.judgeNumber}: {j.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
+            <button
+              type="button"
+              onClick={() => setIsCheckInOpen((prev) => !prev)}
+              className="px-2 py-0.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold normal-case tracking-normal transition-colors"
+            >
+              {isCheckInOpen ? 'Close' : '+ Check In'}
+            </button>
           </div>
           <h1 className="font-serif text-2xl font-bold text-slate-100">
             {eventConfig.eventName}
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Active Segment: <strong className="text-slate-200">{activeSegment.name}</strong> ({activeSegment.weight}%)
-            {activeSegment.isLocked && <span className="ml-2 text-rose-400 font-semibold">[Round Locked]</span>}
+          <p className="text-xs text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                activeEventStage === 'pre_pageant'
+                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                  : 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+              }`}
+            >
+              {activeEventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'}
+            </span>
+            <span>
+              <strong className="text-slate-200">{activeSegment.name}</strong> ({activeSegment.weight}%)
+            </span>
+            {activeSegment.isLocked && <span className="text-rose-400 font-semibold">[Round Locked]</span>}
           </p>
         </div>
 
@@ -273,6 +325,173 @@ export const JudgePortal: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Inline Judge Check-In Bar */}
+      {isCheckInOpen && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!checkInName.trim() || isCheckingIn) return;
+            setIsCheckingIn(true);
+            try {
+              const created = await addJudge({
+                name: checkInName.trim(),
+                title: checkInTitle.trim() || undefined,
+                eventStage: activeEventStage
+              });
+              setCurrentUser(created);
+              setCheckInName('');
+              setCheckInTitle('');
+              setIsCheckInOpen(false);
+            } finally {
+              setIsCheckingIn(false);
+            }
+          }}
+          className="bg-slate-900 border border-amber-500/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 shadow-lg"
+        >
+          <div className="shrink-0">
+            <div className="text-xs font-bold text-amber-400">
+              Check In for {activeEventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation Night'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Count updates automatically ({activeEventStage === 'pre_pageant' ? prePageantJudges.length : coronationJudges.length} currently logged).
+            </div>
+          </div>
+          <input
+            type="text"
+            value={checkInName}
+            onChange={(e) => setCheckInName(e.target.value)}
+            placeholder="Your full name *"
+            className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+            required
+          />
+          <input
+            type="text"
+            value={checkInTitle}
+            onChange={(e) => setCheckInTitle(e.target.value)}
+            placeholder="Title / Role (optional)"
+            className="sm:w-48 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+          />
+          <button
+            type="submit"
+            disabled={isCheckingIn || !checkInName.trim()}
+            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0 disabled:opacity-50"
+          >
+            {isCheckingIn ? 'Joining...' : 'Join Panel'}
+          </button>
+        </form>
+      )}
+
+      {/* Gentle reminder if active judge belongs to the other event night */}
+      {judgeView !== 'leaderboard' &&
+        currentUser.role === 'judge' &&
+        currentUser.eventStage &&
+        currentUser.eventStage !== activeEventStage && (
+          <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <span>
+              You are signed in on the{' '}
+              <strong className={currentUser.eventStage === 'pre_pageant' ? 'text-rose-400' : 'text-blue-400'}>
+                {currentUser.eventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation Night'}
+              </strong>{' '}
+              panel, viewing{' '}
+              <strong className={activeEventStage === 'pre_pageant' ? 'text-rose-400' : 'text-blue-400'}>
+                {activeEventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation Night'}
+              </strong>.
+            </span>
+            <div className="flex items-center gap-2">
+              {(activeEventStage === 'pre_pageant' ? prePageantJudges : coronationJudges)[0] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = (activeEventStage === 'pre_pageant' ? prePageantJudges : coronationJudges)[0];
+                    if (target) setCurrentUser(target);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-amber-300 text-[11px] font-semibold"
+                >
+                  Switch to {activeEventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'} Judge #1
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsCheckInOpen(true)}
+                className="px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-500/35 text-amber-300 text-[11px] font-bold"
+              >
+                + Check In Here
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Event Night & Category Switcher (Pre-Pageant vs Coronation) */}
+      {judgeView !== 'leaderboard' && (
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => {
+                  if (prePageantSegments.length > 0) {
+                    setActiveSegment(prePageantSegments[0].id);
+                  }
+                }}
+                disabled={prePageantSegments.length === 0}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 ${
+                  activeEventStage === 'pre_pageant'
+                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                <span>Pre-Pageant</span>
+                <span className="font-mono text-[10px] opacity-80">{prePageantWeight}%</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (coronationSegments.length > 0) {
+                    setActiveSegment(coronationSegments[0].id);
+                  }
+                }}
+                disabled={coronationSegments.length === 0}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 ${
+                  activeEventStage === 'coronation'
+                    ? 'bg-blue-500/20 text-blue-400 border border-blue-400/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                <span>Coronation Night</span>
+                <span className="font-mono text-[10px] opacity-80">{coronationWeight}%</span>
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Switch night & category to view or score ballots
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            {stageSegments.map((seg) => {
+              const isActive = seg.id === activeSegment.id;
+              return (
+                <button
+                  key={seg.id}
+                  type="button"
+                  onClick={() => setActiveSegment(seg.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-all flex items-center gap-1.5 ${
+                    isActive
+                      ? 'bg-amber-400 text-slate-950 border-amber-400 font-bold shadow-sm'
+                      : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <span>{seg.name}</span>
+                  <span className={`font-mono text-[10px] ${isActive ? 'text-slate-950/80' : 'text-amber-400'}`}>
+                    {seg.weight}%
+                  </span>
+                  {seg.isLocked && <Lock className="w-3 h-3 opacity-70" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Division Switcher Bar (Independent Female & Male Scoring) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -660,129 +879,202 @@ export const JudgePortal: React.FC = () => {
       )}
 
       {/* VIEW 3: LIVE LEADERBOARD (Clean view for Judges) */}
-      {judgeView === 'leaderboard' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl space-y-0">
-          <div className="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-0.5">
-                Current Standings · {divisionLabel}
-              </div>
-              <h2 className="font-serif text-2xl font-bold text-slate-100">
-                {divisionLabel} Leaderboard
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Independent rankings across all completed segments.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setJudgeView('scoring')}
-              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold self-start sm:self-auto transition-all"
-            >
-              Back to Scoring Pad
-            </button>
-          </div>
+      {judgeView === 'leaderboard' && (() => {
+        const visibleSegments =
+          leaderboardStage === 'pre_pageant'
+            ? prePageantSegments
+            : leaderboardStage === 'coronation'
+            ? coronationSegments
+            : segments;
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950/80 text-slate-400 uppercase text-[11px] font-mono border-b border-slate-800">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Rank</th>
-                  <th className="px-4 py-3 font-semibold">No.</th>
-                  <th className="px-4 py-3 font-semibold">Candidate</th>
-                  <th className="px-4 py-3 font-semibold">Representing</th>
-                  {segments.map((s) => (
-                    <th key={s.id} className="px-3 py-3 text-right font-semibold whitespace-nowrap">
-                      {s.name.split(' ')[0]}
-                    </th>
+        const sortedRows = [...tabulationRankings]
+          .sort((a, b) => {
+            if (leaderboardStage === 'pre_pageant') return (b.prePageantAverage ?? 0) - (a.prePageantAverage ?? 0);
+            if (leaderboardStage === 'coronation') return (b.coronationAverage ?? 0) - (a.coronationAverage ?? 0);
+            return b.totalWeightedScore - a.totalWeightedScore;
+          })
+          .map((row, idx) => ({ ...row, displayRank: idx + 1 }));
+
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl space-y-0">
+            <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-0.5">
+                  Current Standings · {divisionLabel}
+                </div>
+                <h2 className="font-serif text-2xl font-bold text-slate-100">
+                  {divisionLabel} · {leaderboardStage === 'pre_pageant' ? 'Pre-Pageant' : leaderboardStage === 'coronation' ? 'Coronation Night' : 'Overall'} Leaderboard
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {leaderboardStage === 'pre_pageant'
+                    ? `Pre-Pageant categories (${prePageantWeight}% of overall total).`
+                    : leaderboardStage === 'coronation'
+                    ? `Coronation Night categories (${coronationWeight}% of overall total).`
+                    : `Combined Pre-Pageant (${prePageantWeight}%) + Coronation (${coronationWeight}%).`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+                  {(
+                    [
+                      { key: 'all', label: 'Overall (100%)' },
+                      { key: 'pre_pageant', label: `Pre-Pageant (${prePageantWeight}%)` },
+                      { key: 'coronation', label: `Coronation (${coronationWeight}%)` }
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        sounds.playTap();
+                        setLeaderboardStage(opt.key);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap ${
+                        leaderboardStage === opt.key
+                          ? 'bg-amber-400 text-slate-950 shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
                   ))}
-                  <th className="px-4 py-3 text-right font-bold text-amber-400">Total Score</th>
-                  <th className="px-4 py-3 text-right font-semibold">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800 font-sans">
-                {tabulationRankings.length === 0 ? (
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setJudgeView('scoring')}
+                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-all"
+                >
+                  Back to Scoring Pad
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950/80 text-slate-400 uppercase text-[11px] font-mono border-b border-slate-800">
                   <tr>
-                    <td colSpan={segments.length + 6} className="px-4 py-10 text-center text-slate-400 text-xs">
-                      No candidates registered in the {divisionLabel} yet.
-                    </td>
+                    <th className="px-4 py-3 font-semibold">Rank</th>
+                    <th className="px-4 py-3 font-semibold">No.</th>
+                    <th className="px-4 py-3 font-semibold">Candidate</th>
+                    <th className="px-4 py-3 font-semibold">Representing</th>
+                    {visibleSegments.map((s) => (
+                      <th key={s.id} className="px-3 py-3 text-right font-semibold whitespace-nowrap">
+                        <div>{s.name.split(' ')[0]}</div>
+                        <div className={`text-[9px] font-normal ${s.eventStage === 'pre_pageant' ? 'text-rose-400' : 'text-blue-400'}`}>
+                          {s.weight}%
+                        </div>
+                      </th>
+                    ))}
+                    {leaderboardStage === 'all' && (
+                      <>
+                        <th className="px-3 py-3 text-right font-bold text-rose-400 whitespace-nowrap">Pre ({prePageantWeight}%)</th>
+                        <th className="px-3 py-3 text-right font-bold text-blue-400 whitespace-nowrap">Coro ({coronationWeight}%)</th>
+                      </>
+                    )}
+                    <th className="px-4 py-3 text-right font-bold text-amber-400 whitespace-nowrap">
+                      {leaderboardStage === 'all' ? 'Total Score' : 'Stage Score'}
+                    </th>
+                    <th className="px-4 py-3 text-right font-semibold">Action</th>
                   </tr>
-                ) : tabulationRankings.map((row) => (
-                  <tr
-                    key={row.contestant.id}
-                    className="hover:bg-slate-850/60 transition-colors"
-                  >
-                    <td className="px-4 py-3 font-mono font-bold">
-                      <span
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs ${
-                          row.currentRank === 1
-                            ? 'bg-amber-400 text-slate-950 font-extrabold'
-                            : row.currentRank <= 3
-                            ? 'bg-slate-800 text-amber-300'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {row.currentRank}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-bold text-amber-400 text-sm">
-                      #{row.contestant.number}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-100 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        {row.contestant.photoUrl ? (
-                          <img
-                            src={row.contestant.photoUrl}
-                            alt=""
-                            className="w-7 h-7 rounded-full object-cover shrink-0"
-                          />
-                        ) : null}
-                        <span>{row.contestant.name}</span>
-                        {row.isTied && (
-                          <span className="text-[10px] text-amber-400 font-mono">Tied</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
-                      {row.contestant.representing}
-                    </td>
-                    {segments.map((seg) => {
-                      const segScore = row.segmentScores[seg.id];
-                      return (
-                        <td key={seg.id} className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
-                          {segScore ? (
-                            <span className="text-slate-300 font-medium">
-                              {segScore.effectiveScore.toFixed(1)}
-                            </span>
-                          ) : (
-                            <span className="text-slate-500">-</span>
+                </thead>
+                <tbody className="divide-y divide-slate-800 font-sans">
+                  {sortedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={visibleSegments.length + (leaderboardStage === 'all' ? 8 : 6)} className="px-4 py-10 text-center text-slate-400 text-xs">
+                        No candidates registered in the {divisionLabel} yet.
+                      </td>
+                    </tr>
+                  ) : sortedRows.map((row) => (
+                    <tr
+                      key={row.contestant.id}
+                      className="hover:bg-slate-850/60 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono font-bold">
+                        <span
+                          className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs ${
+                            row.displayRank === 1
+                              ? 'bg-amber-400 text-slate-950 font-extrabold'
+                              : row.displayRank <= 3
+                              ? 'bg-slate-800 text-amber-300'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {row.displayRank}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold text-amber-400 text-sm">
+                        #{row.contestant.number}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-100 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          {row.contestant.photoUrl ? (
+                            <img
+                              src={row.contestant.photoUrl}
+                              alt=""
+                              className="w-7 h-7 rounded-full object-cover shrink-0"
+                            />
+                          ) : null}
+                          <span>{row.contestant.name}</span>
+                          {row.isTied && leaderboardStage === 'all' && (
+                            <span className="text-[10px] text-amber-400 font-mono">Tied</span>
                           )}
-                        </td>
-                      );
-                    })}
-                    <td className="px-4 py-3 text-right font-mono font-bold text-amber-400 text-sm tabular-nums">
-                      {row.totalWeightedScore.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sounds.playTap();
-                          setSelectedContestantId(row.contestant.id);
-                          setJudgeView('scoring');
-                        }}
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-slate-300 text-[11px] font-medium transition-colors"
-                      >
-                        Score / View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                        {row.contestant.representing}
+                      </td>
+                      {visibleSegments.map((seg) => {
+                        const segScore = row.segmentScores[seg.id];
+                        return (
+                          <td key={seg.id} className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                            {segScore ? (
+                              <span className="text-slate-300 font-medium">
+                                {segScore.effectiveScore.toFixed(1)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">-</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      {leaderboardStage === 'all' && (
+                        <>
+                          <td className="px-3 py-3 text-right font-mono font-semibold text-rose-400 tabular-nums whitespace-nowrap">
+                            {(row.prePageantWeightedScore ?? 0).toFixed(2)}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono font-semibold text-blue-400 tabular-nums whitespace-nowrap">
+                            {(row.coronationWeightedScore ?? 0).toFixed(2)}
+                          </td>
+                        </>
+                      )}
+                      <td className="px-4 py-3 text-right font-mono font-bold text-amber-400 text-sm tabular-nums">
+                        {leaderboardStage === 'pre_pageant'
+                          ? (row.prePageantAverage ?? 0).toFixed(2)
+                          : leaderboardStage === 'coronation'
+                          ? (row.coronationAverage ?? 0).toFixed(2)
+                          : row.totalWeightedScore.toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sounds.playTap();
+                            setSelectedContestantId(row.contestant.id);
+                            setJudgeView('scoring');
+                          }}
+                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-slate-300 text-[11px] font-medium transition-colors"
+                        >
+                          Score / View
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Digital Signature Modal */}
       <DigitalSignatureModal
@@ -792,7 +1084,7 @@ export const JudgePortal: React.FC = () => {
         title="Judge Ballot Official Certification"
         subtitle={`Candidate #${activeContestant?.number} - ${activeContestant?.name} (${activeSegment?.name})`}
         signeeName={currentUser.name}
-        signeeRole={`Judge #${judgeNumber} · Official Board of Judges`}
+        signeeRole={`${currentUser.eventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'} Judge #${judgeNumber} · Official Board of Judges`}
       />
     </div>
   );

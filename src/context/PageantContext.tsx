@@ -28,6 +28,7 @@ import {
   User,
   Contestant,
   ContestantDivision,
+  EventStage,
   Segment,
   ScoreEntry,
   EventConfig,
@@ -82,7 +83,9 @@ interface PageantContextType {
   // Customization Actions
   updateEventConfig: (updates: Partial<EventConfig>) => void;
   setJudgeCount: (count: number) => void;
+  addJudge: (input: { name: string; title?: string; eventStage: EventStage; pin?: string }) => Promise<User>;
   updateJudge: (judgeId: string, updates: Partial<User>) => void;
+  deleteJudge: (judgeId: string) => void;
   deleteContestant: (id: string) => void;
   updateSegment: (segmentId: string, updates: Partial<Segment>) => void;
   allUsers: User[];
@@ -98,6 +101,7 @@ interface PageantContextType {
   overrideScoreByAuditor: (scoreId: string, newTotalScore: number, reason: string) => void;
   addContestant: (contestant: Omit<Contestant, 'id'>) => void;
   updateContestant: (id: string, updates: Partial<Contestant>) => void;
+  applyPrePageantCoronationTemplate: () => Promise<void>;
   resetDemoData: () => void;
 
   // Calculated Tabulations (Female & Male scored and ranked individually)
@@ -108,6 +112,8 @@ interface PageantContextType {
   maleRankings: TabulationSummaryRow[];
   activeSegment: Segment;
   judges: User[];
+  prePageantJudges: User[];
+  coronationJudges: User[];
   hasPendingOfflineScores: boolean;
 }
 
@@ -128,20 +134,35 @@ function normalizeDivision(value: unknown): ContestantDivision {
   return value === 'male' ? 'male' : 'female';
 }
 
+function normalizeEventStage(value: unknown): EventStage {
+  return value === 'pre_pageant' ? 'pre_pageant' : 'coronation';
+}
+
 function computeDivisionRankings(
   divisionContestants: Contestant[],
   segments: Segment[],
   scores: ScoreEntry[],
-  judges: User[],
+  prePageantJudges: User[],
+  coronationJudges: User[],
   rankingSystem: RankingSystem
 ): TabulationSummaryRow[] {
   const totalWeights = segments.reduce((sum, s) => sum + s.weight, 0);
+  const prePageantTotalWeight = segments
+    .filter((s) => normalizeEventStage(s.eventStage) === 'pre_pageant')
+    .reduce((sum, s) => sum + s.weight, 0);
+  const coronationTotalWeight = segments
+    .filter((s) => normalizeEventStage(s.eventStage) === 'coronation')
+    .reduce((sum, s) => sum + s.weight, 0);
 
   const rows: TabulationSummaryRow[] = divisionContestants.map((contestant) => {
     const segmentScoresMap: TabulationSummaryRow['segmentScores'] = {};
     let totalWeightedScore = 0;
+    let prePageantWeightedSum = 0;
+    let coronationWeightedSum = 0;
 
     segments.forEach((segment) => {
+      const stage = normalizeEventStage(segment.eventStage);
+      const stageJudges = stage === 'pre_pageant' ? prePageantJudges : coronationJudges;
       const contestantSegmentScores = scores.filter(
         (s) => s.contestantId === contestant.id && s.segmentId === segment.id && s.status !== 'draft'
       );
@@ -149,7 +170,8 @@ function computeDivisionRankings(
       const judgeScoreObj: Record<string, number> = {};
       const scoreValues: number[] = [];
 
-      judges.forEach((j) => {
+      // First collect scores from judges registered for this event stage
+      stageJudges.forEach((j) => {
         const entry = contestantSegmentScores.find((s) => s.judgeId === j.id);
         if (entry) {
           judgeScoreObj[j.id] = entry.totalScore;
@@ -157,7 +179,16 @@ function computeDivisionRankings(
         }
       });
 
-      const isComplete = judges.length > 0 && scoreValues.length >= judges.length;
+      // Also include any verified/submitted score recorded on this segment by a judge not yet in stageJudges
+      contestantSegmentScores.forEach((entry) => {
+        if (judgeScoreObj[entry.judgeId] === undefined) {
+          judgeScoreObj[entry.judgeId] = entry.totalScore;
+          scoreValues.push(entry.totalScore);
+        }
+      });
+
+      const isComplete =
+        stageJudges.length > 0 && stageJudges.every((j) => judgeScoreObj[j.id] !== undefined);
       let rawAverage = 0;
       let effectiveScore = 0;
 
@@ -180,15 +211,31 @@ function computeDivisionRankings(
         isComplete
       };
 
+      const weightedProduct = effectiveScore * segment.weight;
+      if (stage === 'pre_pageant') {
+        prePageantWeightedSum += weightedProduct;
+      } else {
+        coronationWeightedSum += weightedProduct;
+      }
+
       if (totalWeights > 0) {
-        totalWeightedScore += (effectiveScore * segment.weight) / totalWeights;
+        totalWeightedScore += weightedProduct / totalWeights;
       }
     });
+
+    const prePageantWeightedScore = totalWeights > 0 ? prePageantWeightedSum / totalWeights : 0;
+    const coronationWeightedScore = totalWeights > 0 ? coronationWeightedSum / totalWeights : 0;
+    const prePageantAverage = prePageantTotalWeight > 0 ? prePageantWeightedSum / prePageantTotalWeight : 0;
+    const coronationAverage = coronationTotalWeight > 0 ? coronationWeightedSum / coronationTotalWeight : 0;
 
     return {
       contestant,
       segmentScores: segmentScoresMap,
       totalWeightedScore: Math.round(totalWeightedScore * 100) / 100,
+      prePageantWeightedScore: Math.round(prePageantWeightedScore * 100) / 100,
+      prePageantAverage: Math.round(prePageantAverage * 100) / 100,
+      coronationWeightedScore: Math.round(coronationWeightedScore * 100) / 100,
+      coronationAverage: Math.round(coronationAverage * 100) / 100,
       rankPoints: 0,
       currentRank: 1,
       isTied: false
@@ -196,14 +243,21 @@ function computeDivisionRankings(
   });
 
   if (rankingSystem === 'rank_points') {
-    judges.forEach((j) => {
+    const allStageJudges = [
+      ...prePageantJudges.map((j) => ({ judge: j, stage: 'pre_pageant' as EventStage })),
+      ...coronationJudges.map((j) => ({ judge: j, stage: 'coronation' as EventStage }))
+    ];
+
+    allStageJudges.forEach(({ judge, stage }) => {
+      const stageSegments = segments.filter((seg) => normalizeEventStage(seg.eventStage) === stage);
+      const stageWeightSum = stageSegments.reduce((sum, seg) => sum + seg.weight, 0);
+      if (stageWeightSum <= 0) return;
+
       const judgeContestantScores = rows.map((r) => {
         let jTotal = 0;
-        segments.forEach((seg) => {
-          const val = r.segmentScores[seg.id]?.judgeScores[j.id] || 0;
-          if (totalWeights > 0) {
-            jTotal += (val * seg.weight) / totalWeights;
-          }
+        stageSegments.forEach((seg) => {
+          const val = r.segmentScores[seg.id]?.judgeScores[judge.id] || 0;
+          jTotal += (val * seg.weight) / stageWeightSum;
         });
         return { contestantId: r.contestant.id, score: jTotal };
       });
@@ -297,7 +351,14 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [users, setUsers] = useState<User[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.USERS);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map((u: User) =>
+            u.role === 'judge' ? { ...u, eventStage: normalizeEventStage(u.eventStage) } : u
+          );
+        }
+      }
     } catch {}
     return initialUsers;
   });
@@ -305,9 +366,18 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [currentUser, setCurrentUser] = useState<User>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved) as User;
+        return parsed.role === 'judge'
+          ? { ...parsed, eventStage: normalizeEventStage(parsed.eventStage) }
+          : parsed;
+      }
     } catch {}
-    return initialUsers.find((u) => u.id === 'user_judge_1') || initialUsers[0];
+    return (
+      initialUsers.find((u) => u.role === 'judge' && u.eventStage !== 'pre_pageant') ||
+      initialUsers.find((u) => u.role === 'judge') ||
+      initialUsers[0]
+    );
   });
 
   const [eventConfig, setEventConfig] = useState<EventConfig>(() => {
@@ -334,7 +404,12 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [segments, setSegments] = useState<Segment[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SEGMENTS);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map((s: Segment) => ({ ...s, eventStage: normalizeEventStage(s.eventStage) }));
+        }
+      }
     } catch {}
     return initialSegments;
   });
@@ -440,6 +515,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
             name: j.name,
             title: j.title || '',
             judgeNumber: j.judgeNumber || 1,
+            eventStage: normalizeEventStage(j.eventStage),
             avatar: j.avatar || makeInitials(j.name),
             pin: j.pin || '1000',
             isPublished: true,
@@ -458,6 +534,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           weight: seg.weight,
           isLocked: seg.isLocked,
           phase: seg.phase,
+          eventStage: normalizeEventStage(seg.eventStage),
           order: idx,
           criteria: seg.criteria,
           isPublished: true,
@@ -514,37 +591,39 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       handleFirestoreError(error, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/seed_batch1`);
     }
 
-    // Batch 2: Initial Scores (requires segments & contestants to exist first per Security Rules)
+    // Batch 2+: Initial Scores chunked to stay safely under Firestore's 500-write batch limit
     try {
-      const batch2 = writeBatch(db);
       const seededScores = generateInitialScores();
-      seededScores.forEach((s) => {
-        const payload: Record<string, unknown> = {
-          id: s.id,
-          pageantId: DEFAULT_PAGEANT_ID,
-          ownerId: ownerUid,
-          authorUid: ownerUid,
-          judgeId: s.judgeId,
-          judgeName: s.judgeName,
-          judgeNumber: s.judgeNumber,
-          contestantId: s.contestantId,
-          segmentId: s.segmentId,
-          scores: s.scores,
-          totalScore: Math.min(100, Math.max(0, s.totalScore)),
-          submittedAt: s.submittedAt,
-          status: s.status,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        };
-        if (s.remarks) payload.remarks = s.remarks;
-        const cleanSig = sanitizeSignature(s.digitalSignature);
-        if (cleanSig) payload.digitalSignature = cleanSig;
-        if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < seededScores.length; i += CHUNK_SIZE) {
+        const chunkBatch = writeBatch(db);
+        seededScores.slice(i, i + CHUNK_SIZE).forEach((s) => {
+          const payload: Record<string, unknown> = {
+            id: s.id,
+            pageantId: DEFAULT_PAGEANT_ID,
+            ownerId: ownerUid,
+            authorUid: ownerUid,
+            judgeId: s.judgeId,
+            judgeName: s.judgeName,
+            judgeNumber: s.judgeNumber,
+            contestantId: s.contestantId,
+            segmentId: s.segmentId,
+            scores: s.scores,
+            totalScore: Math.min(100, Math.max(0, s.totalScore)),
+            submittedAt: s.submittedAt,
+            status: s.status,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          };
+          if (s.remarks) payload.remarks = s.remarks;
+          const cleanSig = sanitizeSignature(s.digitalSignature);
+          if (cleanSig) payload.digitalSignature = cleanSig;
+          if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
 
-        batch2.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
-      });
-
-      await batch2.commit();
+          chunkBatch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
+        });
+        await chunkBatch.commit();
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/scores`);
     }
@@ -563,7 +642,9 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentUser((prev) =>
           prev.role === 'judge'
             ? prev
-            : initialUsers.find((u) => u.id === 'user_judge_1') || initialUsers[0]
+            : initialUsers.find((u) => u.role === 'judge' && u.eventStage !== 'pre_pageant') ||
+              initialUsers.find((u) => u.role === 'judge') ||
+              initialUsers[0]
         );
         setActiveView((prev) => (prev === 'rankings' ? 'rankings' : 'judge_pad'));
 
@@ -730,7 +811,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (err) => handleFirestoreError(err, OperationType.GET, pageantPath)
     );
 
-    // 2. Judges Listener
+    // 2. Judges Listener (Dynamic — reflects every judge logged for Pre-Pageant or Coronation)
     const unsubJudges = onSnapshot(
       query(collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'judges'), where('isPublished', '==', true)),
       (snap) => {
@@ -744,17 +825,28 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
               title: data.title || '',
               pin: data.pin || '1000',
               avatar: data.avatar || makeInitials(data.name || 'J'),
-              judgeNumber: typeof data.judgeNumber === 'number' ? data.judgeNumber : 1
+              judgeNumber: typeof data.judgeNumber === 'number' ? data.judgeNumber : 1,
+              eventStage: normalizeEventStage(data.eventStage)
             };
           })
-          .sort((a, b) => (a.judgeNumber || 99) - (b.judgeNumber || 99));
-
-        if (cloudJudges.length > 0) {
-          setUsers((prev) => {
-            const nonJudges = prev.filter((u) => u.role !== 'judge');
-            return [...nonJudges, ...cloudJudges];
+          .sort((a, b) => {
+            if (a.eventStage !== b.eventStage) {
+              return a.eventStage === 'pre_pageant' ? -1 : 1;
+            }
+            return (a.judgeNumber || 99) - (b.judgeNumber || 99);
           });
-        }
+
+        setUsers((prev) => {
+          const nonJudges = prev.filter((u) => u.role !== 'judge');
+          return [...nonJudges, ...cloudJudges];
+        });
+
+        setCurrentUser((prev) => {
+          if (prev.role !== 'judge') return prev;
+          const match = cloudJudges.find((j) => j.id === prev.id);
+          if (match) return match;
+          return cloudJudges[0] || prev;
+        });
       },
       (err) => handleFirestoreError(err, OperationType.LIST, `${pageantPath}/judges`)
     );
@@ -774,6 +866,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
               criteria: Array.isArray(data.criteria) ? data.criteria : [],
               isLocked: Boolean(data.isLocked),
               phase: data.phase,
+              eventStage: normalizeEventStage(data.eventStage),
               applicableContestantCount: data.applicableContestantCount,
               _order: typeof data.order === 'number' ? data.order : 99
             };
@@ -1438,17 +1531,112 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const setJudgeCount = useCallback(
     (count: number) => {
-      const clamped = Math.max(1, Math.min(7, count));
+      const clamped = Math.max(0, Math.min(100, count));
       setEventConfig((prev) => {
         const next = { ...prev, judgeCount: clamped };
         broadcastEvent('CONFIG_UPDATE', next);
         return next;
       });
       void persistPageantPatch({ judgeCount: clamped });
-      addAuditLog('JUDGES_CONFIG_UPDATED', `Active Board of Judges set to ${clamped} judge(s).`);
+      addAuditLog('JUDGES_CONFIG_UPDATED', `Active judge count updated to ${clamped}.`);
       sounds.playTap();
     },
     [addAuditLog, broadcastEvent, persistPageantPatch]
+  );
+
+  const addJudge = useCallback(
+    async (input: { name: string; title?: string; eventStage: EventStage; pin?: string }): Promise<User> => {
+      const cleanName = input.name.trim().slice(0, 120) || 'Guest Judge';
+      const stage = normalizeEventStage(input.eventStage);
+      const stageExisting = users.filter(
+        (u) => u.role === 'judge' && normalizeEventStage(u.eventStage) === stage
+      );
+      const maxNum = stageExisting.reduce((max, j) => Math.max(max, j.judgeNumber || 0), 0);
+      const nextNum = Math.min(50, maxNum + 1);
+      const stageLabel = stage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation';
+      const judgeId = `judge_${stage === 'pre_pageant' ? 'pre' : 'coro'}_${Date.now()}`;
+      const pin = (input.pin || String(1000 + Math.floor(Math.random() * 8999))).slice(0, 16);
+
+      const newJudge: User = {
+        id: judgeId,
+        name: cleanName,
+        role: 'judge',
+        title: (input.title?.trim() || `${stageLabel} Judge ${nextNum}`).slice(0, 120),
+        pin,
+        avatar: makeInitials(cleanName),
+        judgeNumber: nextNum,
+        eventStage: stage
+      };
+
+      const updatedUsers = [...users, newJudge];
+      setUsers(updatedUsers);
+      try {
+        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(updatedUsers));
+      } catch {}
+      broadcastEvent('USERS_UPDATE', updatedUsers);
+
+      const totalJudges = updatedUsers.filter((u) => u.role === 'judge').length;
+      if (authUser) {
+        setEventConfig((prev) => ({ ...prev, judgeCount: totalJudges }));
+        void persistPageantPatch({ judgeCount: totalJudges });
+      }
+
+      if (cloudPageantExists && isOnline) {
+        const ownerId = ownerIdRef.current || authUser?.uid;
+        if (ownerId) {
+          const judgePath = `pageants/${DEFAULT_PAGEANT_ID}/judges/${judgeId}`;
+          try {
+            await setDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'judges', judgeId), {
+              id: judgeId,
+              pageantId: DEFAULT_PAGEANT_ID,
+              ownerId,
+              name: newJudge.name,
+              title: newJudge.title,
+              judgeNumber: nextNum,
+              eventStage: stage,
+              avatar: newJudge.avatar,
+              pin: newJudge.pin,
+              isPublished: true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+
+            // Log self check-in cleanly to audit trail
+            if (!authUser) {
+              const logId = `log_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+              await setDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'auditLogs', logId), {
+                id: logId,
+                pageantId: DEFAULT_PAGEANT_ID,
+                ownerId,
+                authorUid: `guest_${judgeId}`,
+                timestamp: new Date().toISOString(),
+                userId: judgeId,
+                userName: newJudge.name,
+                userRole: 'judge',
+                action: 'JUDGE_LOGIN',
+                details: `${newJudge.name} checked in as ${stageLabel} Judge #${nextNum}.`,
+                hash: `0x${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0')}`,
+                createdAt: serverTimestamp()
+              }).catch(() => {
+                // Non-fatal if audit log write is offline/blocked
+              });
+            }
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, judgePath);
+          }
+        }
+      }
+
+      if (authUser) {
+        addAuditLog(
+          'JUDGES_CONFIG_UPDATED',
+          `Added ${stageLabel} Judge #${nextNum}: ${newJudge.name}.`
+        );
+      }
+      sounds.playTap();
+      return newJudge;
+    },
+    [users, authUser, cloudPageantExists, isOnline, persistPageantPatch, addAuditLog, broadcastEvent]
   );
 
   const updateJudge = useCallback(
@@ -1465,9 +1653,13 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (authUser && isOnline) {
         const judgePath = `pageants/${DEFAULT_PAGEANT_ID}/judges/${judgeId}`;
         const allowedPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-        if (updates.name !== undefined) allowedPatch.name = updates.name.slice(0, 120);
+        if (updates.name !== undefined) {
+          allowedPatch.name = updates.name.slice(0, 120);
+          allowedPatch.avatar = makeInitials(updates.name);
+        }
         if (updates.title !== undefined) allowedPatch.title = updates.title.slice(0, 120);
         if (updates.judgeNumber !== undefined) allowedPatch.judgeNumber = updates.judgeNumber;
+        if (updates.eventStage !== undefined) allowedPatch.eventStage = normalizeEventStage(updates.eventStage);
         if (updates.avatar !== undefined) allowedPatch.avatar = updates.avatar.slice(0, 10);
         if (updates.pin !== undefined) allowedPatch.pin = updates.pin.slice(0, 16);
 
@@ -1480,6 +1672,40 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       sounds.playTap();
     },
     [authUser, isOnline, addAuditLog, broadcastEvent]
+  );
+
+  const deleteJudge = useCallback(
+    (judgeId: string) => {
+      const target = users.find((u) => u.id === judgeId);
+      const nextUsers = users.filter((u) => u.id !== judgeId);
+      setUsers(nextUsers);
+      try {
+        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(nextUsers));
+      } catch {}
+      broadcastEvent('USERS_UPDATE', nextUsers);
+
+      const totalJudges = nextUsers.filter((u) => u.role === 'judge').length;
+      if (authUser) {
+        setEventConfig((prev) => ({ ...prev, judgeCount: totalJudges }));
+        void persistPageantPatch({ judgeCount: totalJudges });
+      }
+
+      if (currentUser.id === judgeId) {
+        const fallback = nextUsers.find((u) => u.role === 'judge') || nextUsers[0];
+        if (fallback) setCurrentUser(fallback);
+      }
+
+      if (authUser && isOnline) {
+        const judgePath = `pageants/${DEFAULT_PAGEANT_ID}/judges/${judgeId}`;
+        void deleteDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'judges', judgeId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, judgePath)
+        );
+      }
+
+      addAuditLog('JUDGES_CONFIG_UPDATED', `Removed judge ${target?.name || judgeId}.`);
+      sounds.playTap();
+    },
+    [users, authUser, isOnline, currentUser.id, persistPageantPatch, addAuditLog, broadcastEvent]
   );
 
   // Contestant CRUD
@@ -1610,6 +1836,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (updates.weight !== undefined) patch.weight = Math.min(100, Math.max(0, updates.weight));
         if (updates.isLocked !== undefined) patch.isLocked = updates.isLocked;
         if (updates.phase !== undefined) patch.phase = updates.phase;
+        if (updates.eventStage !== undefined) patch.eventStage = normalizeEventStage(updates.eventStage);
         if (updates.criteria !== undefined) patch.criteria = updates.criteria.slice(0, 10);
         if (updates.applicableContestantCount !== undefined) {
           patch.applicableContestantCount = updates.applicableContestantCount;
@@ -1623,6 +1850,83 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },
     [authUser, isOnline, broadcastEvent]
   );
+
+  // One-click preset loader for the official Pre-Pageant (35%) & Coronation (65%) 9-category structure
+  const applyPrePageantCoronationTemplate = useCallback(async () => {
+    const freshSegments = initialSegments.map((s) => ({
+      ...s,
+      isLocked: false
+    }));
+    const firstActiveId = freshSegments[0].id;
+
+    setSegments(freshSegments);
+    setScores([]);
+    setEventConfig((prev) => {
+      const next = { ...prev, activeSegmentId: firstActiveId };
+      broadcastEvent('CONFIG_UPDATE', next);
+      return next;
+    });
+    broadcastEvent('SEGMENTS_UPDATE', freshSegments);
+
+    if (authUser && isOnline && (isBootstrappedAdmin || ownerIdRef.current === authUser.uid)) {
+      const targetOwnerId = ownerIdRef.current || authUser.uid;
+      try {
+        const [scoresSnap, segmentsSnap] = await Promise.all([
+          getDocs(collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores')),
+          getDocs(collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'segments'))
+        ]);
+
+        const CHUNK_SIZE = 400;
+        const refsToDelete = [
+          ...scoresSnap.docs.map((d) => d.ref),
+          ...segmentsSnap.docs.map((d) => d.ref)
+        ];
+        for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+          const delBatch = writeBatch(db);
+          refsToDelete.slice(i, i + CHUNK_SIZE).forEach((ref) => delBatch.delete(ref));
+          await delBatch.commit();
+        }
+
+        const segBatch = writeBatch(db);
+        freshSegments.forEach((seg, idx) => {
+          const segPayload: Record<string, unknown> = {
+            id: seg.id,
+            pageantId: DEFAULT_PAGEANT_ID,
+            ownerId: targetOwnerId,
+            name: seg.name,
+            subtitle: seg.subtitle,
+            weight: seg.weight,
+            isLocked: false,
+            phase: seg.phase,
+            eventStage: normalizeEventStage(seg.eventStage),
+            order: idx,
+            criteria: seg.criteria,
+            isPublished: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          };
+          if (typeof seg.applicableContestantCount === 'number') {
+            segPayload.applicableContestantCount = seg.applicableContestantCount;
+          }
+          segBatch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'segments', seg.id), segPayload);
+        });
+        await segBatch.commit();
+
+        await updateDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID), {
+          activeSegmentId: firstActiveId,
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/segments_template`);
+      }
+    }
+
+    addAuditLog(
+      'PAGEANT_CONFIG_UPDATED',
+      'Applied official Pre-Pageant (35%) & Coronation (65%) 9-category template.'
+    );
+    sounds.playAuditStamp();
+  }, [authUser, isOnline, isBootstrappedAdmin, addAuditLog, broadcastEvent]);
 
   // Reset demo data (local + Firestore when signed in as owner/admin)
   const resetDemoData = useCallback(() => {
@@ -1642,7 +1946,11 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setAuditLogs(initialAuditLogs);
     setOfflineQueue([]);
     setUsers(initialUsers);
-    setCurrentUser(initialUsers[2]); // Judge 1
+    setCurrentUser(
+      initialUsers.find((u) => u.role === 'judge' && u.eventStage !== 'pre_pageant') ||
+        initialUsers.find((u) => u.role === 'judge') ||
+        initialUsers[0]
+    );
 
     if (authUser && isOnline && (isBootstrappedAdmin || ownerIdRef.current === authUser.uid)) {
       const targetOwnerId = ownerIdRef.current || authUser.uid;
@@ -1654,12 +1962,18 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
             getDocs(collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'judges')),
             getDocs(collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'segments'))
           ]);
-          const delBatch = writeBatch(db);
-          scoresSnap.docs.forEach((d) => delBatch.delete(d.ref));
-          contestantsSnap.docs.forEach((d) => delBatch.delete(d.ref));
-          judgesSnap.docs.forEach((d) => delBatch.delete(d.ref));
-          segmentsSnap.docs.forEach((d) => delBatch.delete(d.ref));
-          await delBatch.commit();
+          const CHUNK_SIZE = 400;
+          const refsToDelete = [
+            ...scoresSnap.docs.map((d) => d.ref),
+            ...contestantsSnap.docs.map((d) => d.ref),
+            ...judgesSnap.docs.map((d) => d.ref),
+            ...segmentsSnap.docs.map((d) => d.ref)
+          ];
+          for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+            const delBatch = writeBatch(db);
+            refsToDelete.slice(i, i + CHUNK_SIZE).forEach((ref) => delBatch.delete(ref));
+            await delBatch.commit();
+          }
 
           await updateDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID), {
             eventName: initialConfig.eventName,
@@ -1689,6 +2003,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 name: j.name,
                 title: j.title || '',
                 judgeNumber: j.judgeNumber || 1,
+                eventStage: normalizeEventStage(j.eventStage),
                 avatar: j.avatar || makeInitials(j.name),
                 pin: j.pin || '1000',
                 isPublished: true,
@@ -1707,6 +2022,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
               weight: seg.weight,
               isLocked: seg.isLocked,
               phase: seg.phase,
+              eventStage: normalizeEventStage(seg.eventStage),
               order: idx,
               criteria: seg.criteria,
               isPublished: true,
@@ -1758,32 +2074,35 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           });
           await restoreBatch1.commit();
 
-          const restoreBatch2 = writeBatch(db);
-          generateInitialScores().forEach((s) => {
-            const payload: Record<string, unknown> = {
-              id: s.id,
-              pageantId: DEFAULT_PAGEANT_ID,
-              ownerId: targetOwnerId,
-              authorUid: authUser.uid,
-              judgeId: s.judgeId,
-              judgeName: s.judgeName,
-              judgeNumber: s.judgeNumber,
-              contestantId: s.contestantId,
-              segmentId: s.segmentId,
-              scores: s.scores,
-              totalScore: Math.min(100, Math.max(0, s.totalScore)),
-              submittedAt: s.submittedAt,
-              status: s.status,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp()
-            };
-            if (s.remarks) payload.remarks = s.remarks;
-            const cleanSig = sanitizeSignature(s.digitalSignature);
-            if (cleanSig) payload.digitalSignature = cleanSig;
-            if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
-            restoreBatch2.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
-          });
-          await restoreBatch2.commit();
+          const restoreScores = generateInitialScores();
+          for (let i = 0; i < restoreScores.length; i += CHUNK_SIZE) {
+            const restoreScoreBatch = writeBatch(db);
+            restoreScores.slice(i, i + CHUNK_SIZE).forEach((s) => {
+              const payload: Record<string, unknown> = {
+                id: s.id,
+                pageantId: DEFAULT_PAGEANT_ID,
+                ownerId: targetOwnerId,
+                authorUid: authUser.uid,
+                judgeId: s.judgeId,
+                judgeName: s.judgeName,
+                judgeNumber: s.judgeNumber,
+                contestantId: s.contestantId,
+                segmentId: s.segmentId,
+                scores: s.scores,
+                totalScore: Math.min(100, Math.max(0, s.totalScore)),
+                submittedAt: s.submittedAt,
+                status: s.status,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              };
+              if (s.remarks) payload.remarks = s.remarks;
+              const cleanSig = sanitizeSignature(s.digitalSignature);
+              if (cleanSig) payload.digitalSignature = cleanSig;
+              if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
+              restoreScoreBatch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
+            });
+            await restoreScoreBatch.commit();
+          }
         } catch (err) {
           handleFirestoreError(err, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/reset`);
         }
@@ -1793,11 +2112,27 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     sounds.playTap();
   }, [authUser, isOnline, isBootstrappedAdmin, currentUser]);
 
-  // Filter judges strictly according to organizer configured count
-  const judges = useMemo(() => {
-    const targetCount = eventConfig.judgeCount || 5;
-    return users.filter((u) => u.role === 'judge').slice(0, targetCount);
-  }, [users, eventConfig.judgeCount]);
+  // Judges are dynamically determined by who has logged/registered for Pre-Pageant & Coronation
+  const prePageantJudges = useMemo(
+    () =>
+      users
+        .filter((u) => u.role === 'judge' && normalizeEventStage(u.eventStage) === 'pre_pageant')
+        .sort((a, b) => (a.judgeNumber || 99) - (b.judgeNumber || 99)),
+    [users]
+  );
+
+  const coronationJudges = useMemo(
+    () =>
+      users
+        .filter((u) => u.role === 'judge' && normalizeEventStage(u.eventStage) === 'coronation')
+        .sort((a, b) => (a.judgeNumber || 99) - (b.judgeNumber || 99)),
+    [users]
+  );
+
+  const judges = useMemo(
+    () => [...prePageantJudges, ...coronationJudges],
+    [prePageantJudges, coronationJudges]
+  );
 
   const activeSegment = useMemo(
     () => segments.find((s) => s.id === eventConfig.activeSegmentId) || segments[0],
@@ -1807,13 +2142,27 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // TABULATION ENGINE CALCULATION (Female & Male scored and ranked individually)
   const femaleRankings = useMemo<TabulationSummaryRow[]>(() => {
     const femaleContestants = contestants.filter((c) => normalizeDivision(c.division) === 'female');
-    return computeDivisionRankings(femaleContestants, segments, scores, judges, eventConfig.rankingSystem);
-  }, [contestants, segments, scores, judges, eventConfig.rankingSystem]);
+    return computeDivisionRankings(
+      femaleContestants,
+      segments,
+      scores,
+      prePageantJudges,
+      coronationJudges,
+      eventConfig.rankingSystem
+    );
+  }, [contestants, segments, scores, prePageantJudges, coronationJudges, eventConfig.rankingSystem]);
 
   const maleRankings = useMemo<TabulationSummaryRow[]>(() => {
     const maleContestants = contestants.filter((c) => normalizeDivision(c.division) === 'male');
-    return computeDivisionRankings(maleContestants, segments, scores, judges, eventConfig.rankingSystem);
-  }, [contestants, segments, scores, judges, eventConfig.rankingSystem]);
+    return computeDivisionRankings(
+      maleContestants,
+      segments,
+      scores,
+      prePageantJudges,
+      coronationJudges,
+      eventConfig.rankingSystem
+    );
+  }, [contestants, segments, scores, prePageantJudges, coronationJudges, eventConfig.rankingSystem]);
 
   const tabulationRankings = useMemo<TabulationSummaryRow[]>(
     () => (activeDivision === 'male' ? maleRankings : femaleRankings),
@@ -1853,7 +2202,9 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setActiveView,
         updateEventConfig,
         setJudgeCount,
+        addJudge,
         updateJudge,
+        deleteJudge,
         deleteContestant,
         updateSegment,
         allUsers: users,
@@ -1867,6 +2218,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         overrideScoreByAuditor,
         addContestant,
         updateContestant,
+        applyPrePageantCoronationTemplate,
         resetDemoData,
         activeDivision,
         setActiveDivision,
@@ -1875,6 +2227,8 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         maleRankings,
         activeSegment,
         judges,
+        prePageantJudges,
+        coronationJudges,
         hasPendingOfflineScores: offlineQueue.length > 0
       }}
     >

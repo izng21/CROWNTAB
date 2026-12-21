@@ -16,7 +16,7 @@ export const initialConfig: EventConfig = {
   rankingSystem: 'weighted_average',
   allowSelfUnlocking: false,
   auditorCertified: false,
-  judgeCount: 5,
+  judgeCount: 7,
 };
 
 export const initialUsers: User[] = [
@@ -37,49 +37,74 @@ export const initialUsers: User[] = [
     avatar: 'AP'
   },
   {
-    id: 'user_judge_1',
+    id: 'user_pre_judge_1',
     name: 'Elena Rostova',
     role: 'judge',
-    title: 'Judge 1 · Celebrity Runway Director',
+    title: 'Pre-Pageant Judge 1 · Runway Director',
     pin: '1001',
     judgeNumber: 1,
+    eventStage: 'pre_pageant',
     avatar: 'ER'
   },
   {
-    id: 'user_judge_2',
+    id: 'user_pre_judge_2',
     name: 'Marcus Vance, Ph.D.',
     role: 'judge',
-    title: 'Judge 2 · Communications Specialist',
+    title: 'Pre-Pageant Judge 2 · Communications Specialist',
     pin: '1002',
     judgeNumber: 2,
+    eventStage: 'pre_pageant',
     avatar: 'MV'
   },
   {
-    id: 'user_judge_3',
+    id: 'user_coro_judge_1',
     name: 'Sophia Laurent',
     role: 'judge',
-    title: 'Judge 3 · Former Miss Universe Finalist',
-    pin: '1003',
-    judgeNumber: 3,
+    title: 'Coronation Judge 1 · Former Finalist',
+    pin: '2001',
+    judgeNumber: 1,
+    eventStage: 'coronation',
     avatar: 'SL'
   },
   {
-    id: 'user_judge_4',
+    id: 'user_coro_judge_2',
     name: 'David K. Sterling',
     role: 'judge',
-    title: 'Judge 4 · Prime Time Broadcast Journalist',
-    pin: '1004',
-    judgeNumber: 4,
+    title: 'Coronation Judge 2 · Broadcast Journalist',
+    pin: '2002',
+    judgeNumber: 2,
+    eventStage: 'coronation',
     avatar: 'DS'
   },
   {
-    id: 'user_judge_5',
+    id: 'user_coro_judge_3',
     name: 'Alicia Morales',
     role: 'judge',
-    title: 'Judge 5 · Performing Arts Executive',
-    pin: '1005',
-    judgeNumber: 5,
+    title: 'Coronation Judge 3 · Performing Arts Executive',
+    pin: '2003',
+    judgeNumber: 3,
+    eventStage: 'coronation',
     avatar: 'AM'
+  },
+  {
+    id: 'user_coro_judge_4',
+    name: 'Gabriel Reyes',
+    role: 'judge',
+    title: 'Coronation Judge 4 · Couture Designer',
+    pin: '2004',
+    judgeNumber: 4,
+    eventStage: 'coronation',
+    avatar: 'GR'
+  },
+  {
+    id: 'user_coro_judge_5',
+    name: 'Claire Beaumont',
+    role: 'judge',
+    title: 'Coronation Judge 5 · International Pageant Chair',
+    pin: '2005',
+    judgeNumber: 5,
+    eventStage: 'coronation',
+    avatar: 'CB'
   },
   {
     id: 'user_emcee',
@@ -258,13 +283,86 @@ export const initialContestants: Contestant[] = [
 ];
 
 export const initialSegments: Segment[] = [
+  // PRE-PAGEANT (35% Total)
   {
-    id: 'seg_swimwear',
-    name: 'Swimwear & Fitness',
-    subtitle: 'Physical Fitness, Poise & Stage Confidence',
-    weight: 25,
+    id: 'seg_casual_wear',
+    name: 'Casual Wear Competition',
+    subtitle: 'Pre-Pageant · Everyday Style, Confidence & Projection',
+    weight: 10,
     isLocked: true,
     phase: 'preliminaries',
+    eventStage: 'pre_pageant',
+    criteria: [
+      { id: 'crit_cw_1', name: 'Style & Outfit Suitability', description: 'Personal styling, appropriateness, and visual harmony', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_cw_2', name: 'Poise & Runway Walk', description: 'Natural confidence, stride, posture, and pacing', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_cw_3', name: 'Charisma & Audience Appeal', description: 'Warmth, smile, eye contact, and stage engagement', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
+    ]
+  },
+  {
+    id: 'seg_advocacy',
+    name: 'Advocacy / Ambassador of Purpose',
+    subtitle: 'Pre-Pageant · Social Impact, Conviction & Leadership',
+    weight: 5,
+    isLocked: true,
+    phase: 'preliminaries',
+    eventStage: 'pre_pageant',
+    criteria: [
+      { id: 'crit_ad_1', name: 'Substance & Relevance', description: 'Depth of cause and measurable community impact proposal', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_ad_2', name: 'Articulation & Delivery', description: 'Vocal modulation, clarity, cadence, and conviction', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_ad_3', name: 'Emotional Authenticity', description: 'Genuine personal connection and ambassador readiness', weight: 25, minScore: 60, maxScore: 100, step: 0.5 }
+    ]
+  },
+  {
+    id: 'seg_talent',
+    name: 'Talent Competition',
+    subtitle: 'Pre-Pageant · Skill Mastery, Creativity & Showmanship',
+    weight: 10,
+    isLocked: true,
+    phase: 'preliminaries',
+    eventStage: 'pre_pageant',
+    criteria: [
+      { id: 'crit_tl_1', name: 'Mastery & Technique', description: 'Proficiency, execution, and preparation of the chosen craft', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_tl_2', name: 'Creativity & Originality', description: 'Concept, uniqueness, and artistic interpretation', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_tl_3', name: 'Stage Impact & Entertainment', description: 'Audience connection, energy, and overall showmanship', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
+    ]
+  },
+  {
+    id: 'seg_sportswear',
+    name: 'Sportswear Competition',
+    subtitle: 'Pre-Pageant · Athletic Energy, Wellness & Styling',
+    weight: 10,
+    isLocked: true,
+    phase: 'preliminaries',
+    eventStage: 'pre_pageant',
+    criteria: [
+      { id: 'crit_sp_1', name: 'Physical Wellness & Tone', description: 'Active energy, athletic build, and vitality', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_sp_2', name: 'Sportswear Styling & Fit', description: 'Look, comfort, movement, and athletic fashion appeal', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_sp_3', name: 'Confidence & Projection', description: 'Dynamic runway walk, enthusiasm, and stage presence', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
+    ]
+  },
+  // CORONATION NIGHT (65% Total)
+  {
+    id: 'seg_production',
+    name: 'Production Number',
+    subtitle: 'Coronation · Opening Choreography, Energy & Stage Presence',
+    weight: 10,
+    isLocked: true,
+    phase: 'preliminaries',
+    eventStage: 'coronation',
+    criteria: [
+      { id: 'crit_pr_1', name: 'Choreography & Synchronization', description: 'Precision, rhythm, timing, and musicality', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_pr_2', name: 'Energy & Star Quality', description: 'Opening impact, radiance, and camera command', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_pr_3', name: 'Introduction & Projection', description: 'Voice clarity, poise, and confident self-introduction', weight: 25, minScore: 60, maxScore: 100, step: 0.5 }
+    ]
+  },
+  {
+    id: 'seg_swimwear',
+    name: 'Swimwear Competition',
+    subtitle: 'Coronation · Physical Fitness, Poise & Stage Confidence',
+    weight: 15,
+    isLocked: true,
+    phase: 'preliminaries',
+    eventStage: 'coronation',
     criteria: [
       { id: 'crit_sw_1', name: 'Physical Fitness & Tone', description: 'Overall physical wellness, muscle tone, and athleticism', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
       { id: 'crit_sw_2', name: 'Stage Presence & Grace', description: 'Rhythm, stride, posture, and command of the runway', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
@@ -272,43 +370,46 @@ export const initialSegments: Segment[] = [
     ]
   },
   {
-    id: 'seg_evening_gown',
-    name: 'Evening Gown Competition',
-    subtitle: 'Elegance, Carriage & Haute Couture Presentation',
-    weight: 30,
+    id: 'seg_theme_wear',
+    name: 'Theme Wear (Futuristic)',
+    subtitle: 'Coronation · Avant-Garde Concept, Craftsmanship & Attitude',
+    weight: 15,
     isLocked: true,
     phase: 'preliminaries',
+    eventStage: 'coronation',
     criteria: [
-      { id: 'crit_eg_1', name: 'Elegance & Regal Carriage', description: 'Graceful glide, balance, dignified poise and presence', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_eg_2', name: 'Gown Aesthetics & Fit', description: 'Sophistication, fit to silhouette, color harmony', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_eg_3', name: 'Stage Impact & Aura', description: 'Hypnotic stage presence, quiet confidence, and warmth', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
+      { id: 'crit_tw_1', name: 'Theme Interpretation & Originality', description: 'Creative vision and alignment with the Futuristic theme', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_tw_2', name: 'Craftsmanship & Visual Impact', description: 'Detailing, construction quality, and dramatic silhouette', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_tw_3', name: 'Runway Attitude & Performance', description: 'Commanding presentation bringing the concept to life', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
     ]
   },
   {
-    id: 'seg_advocacy',
-    name: 'Advocacy & Speech',
-    subtitle: 'Spoken Eloquence & Social Impact Commitment',
-    weight: 20,
+    id: 'seg_formal_wear',
+    name: 'Formal Wear Competition',
+    subtitle: 'Coronation · Elegance, Carriage & Evening Presentation',
+    weight: 15,
     isLocked: true,
-    phase: 'top10',
+    phase: 'preliminaries',
+    eventStage: 'coronation',
     criteria: [
-      { id: 'crit_ad_1', name: 'Substance & Relevance', description: 'Depth of cause, measurable community impact proposal', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_ad_2', name: 'Articulation & Delivery', description: 'Vocal modulation, cadence, clarity and conviction', weight: 35, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_ad_3', name: 'Emotional Authenticity', description: 'Genuine personal connection and sincerity', weight: 25, minScore: 60, maxScore: 100, step: 0.5 }
+      { id: 'crit_eg_1', name: 'Elegance & Regal Carriage', description: 'Graceful glide, balance, dignified poise, and presence', weight: 40, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_eg_2', name: 'Attire Aesthetics & Fit', description: 'Sophistication, tailoring/fit to silhouette, color harmony', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_eg_3', name: 'Stage Impact & Aura', description: 'Commanding stage presence, quiet confidence, and warmth', weight: 30, minScore: 60, maxScore: 100, step: 0.5 }
     ]
   },
   {
     id: 'seg_final_qa',
-    name: 'Final Q&A Round',
-    subtitle: 'Intellectual Depth, Composure Under Pressure',
-    weight: 25,
+    name: 'Q & A',
+    subtitle: 'Coronation · Intellectual Depth & Composure Under Pressure',
+    weight: 10,
     isLocked: false,
     phase: 'top5',
+    eventStage: 'coronation',
     applicableContestantCount: 5,
     criteria: [
       { id: 'crit_qa_1', name: 'Substance & Direct Answer', description: 'Direct answer to question with intellectual depth and logic', weight: 50, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_qa_2', name: 'Composure & Quick Wit', description: 'Poise under bright stage pressure and immediate delivery', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
-      { id: 'crit_qa_3', name: 'Diction & Universal Appeal', description: 'Vocabulary, articulation, global ambassador readiness', weight: 20, minScore: 60, maxScore: 100, step: 0.5 }
+      { id: 'crit_qa_2', name: 'Composure & Quick Wit', description: 'Poise under stage pressure and immediate delivery', weight: 30, minScore: 60, maxScore: 100, step: 0.5 },
+      { id: 'crit_qa_3', name: 'Diction & Universal Appeal', description: 'Vocabulary, articulation, ambassador readiness', weight: 20, minScore: 60, maxScore: 100, step: 0.5 }
     ]
   }
 ];
@@ -323,45 +424,42 @@ function calcWeighted(scores: Record<string, number>, criteria: { id: string; we
   return Math.round(total * 100) / 100;
 }
 
-// Seed initial realistic scores for earlier locked rounds
+// Seed initial realistic scores for completed Pre-Pageant & Coronation rounds
 export function generateInitialScores(): ScoreEntry[] {
   const scores: ScoreEntry[] = [];
-  const judges = initialUsers.filter((u) => u.role === 'judge');
-  const pastSegments = [initialSegments[0], initialSegments[1], initialSegments[2]];
+  const prePageantJudges = initialUsers.filter((u) => u.role === 'judge' && u.eventStage === 'pre_pageant');
+  const coronationJudges = initialUsers.filter((u) => u.role === 'judge' && u.eventStage !== 'pre_pageant');
+  const completedSegments = initialSegments.filter((s) => s.id !== 'seg_final_qa');
 
-  // Base profile ratings for each candidate to create authentic variance
-  const profiles: Record<string, { sw: number; eg: number; ad: number }> = {
-    c_01: { sw: 96, eg: 94, ad: 93 }, // Elena Solis
-    c_02: { sw: 94, eg: 95, ad: 96 }, // Maya Chen
-    c_03: { sw: 93, eg: 97, ad: 95 }, // Amara Okoro
-    c_04: { sw: 95, eg: 93, ad: 94 }, // Sofia Martinez
-    c_05: { sw: 91, eg: 92, ad: 92 }, // Chloe Vance
-    c_06: { sw: 89, eg: 88, ad: 89 }, // Isabella Rossi
-    c_07: { sw: 88, eg: 89, ad: 87 }, // Nicole Sterling
-    c_08: { sw: 87, eg: 86, ad: 88 }, // Victoria Laurent
-    m_01: { sw: 95, eg: 96, ad: 94 }, // Mateo Alvarez
-    m_02: { sw: 94, eg: 93, ad: 96 }, // Liam Carter
-    m_03: { sw: 92, eg: 95, ad: 95 }, // Kenji Takahashi
-    m_04: { sw: 91, eg: 92, ad: 90 }  // Gabriel Santos
+  // Base profile ratings per candidate for authentic variation across both events
+  const baseRatings: Record<string, number> = {
+    c_01: 95.0, // Elena Solis
+    c_02: 94.5, // Maya Chen
+    c_03: 94.8, // Amara Okoro
+    c_04: 93.8, // Sofia Martinez
+    c_05: 91.5, // Chloe Vance
+    c_06: 89.2, // Isabella Rossi
+    c_07: 88.4, // Nicole Sterling
+    c_08: 87.6, // Victoria Laurent
+    m_01: 95.2, // Mateo Alvarez
+    m_02: 94.0, // Liam Carter
+    m_03: 93.6, // Kenji Takahashi
+    m_04: 91.0  // Gabriel Santos
   };
 
-  pastSegments.forEach((segment) => {
-    const isTop10Only = segment.id === 'seg_advocacy';
-    const applicableContestants = isTop10Only 
-      ? initialContestants.filter(c => c.status === 'finalist') 
-      : initialContestants;
+  completedSegments.forEach((segment, segIdx) => {
+    const stageJudges = segment.eventStage === 'pre_pageant' ? prePageantJudges : coronationJudges;
+    initialContestants.forEach((c) => {
+      stageJudges.forEach((j) => {
+        const baseScore = baseRatings[c.id] ?? 90;
+        // subtle deterministic variation per judge & category
+        const catDelta = ((segIdx + c.number) % 5) * 0.6 - 1.2;
+        const judgeDelta = ((j.judgeNumber || 1) % 3) * 0.8 - 0.4;
 
-    applicableContestants.forEach((c) => {
-      judges.forEach((j) => {
-        const baseKey = segment.id === 'seg_swimwear' ? 'sw' : segment.id === 'seg_evening_gown' ? 'eg' : 'ad';
-        const baseScore = profiles[c.id][baseKey];
-        // small variation per judge
-        const delta = ((j.judgeNumber || 1) % 3) * 0.8 - 0.4;
-        
         const scoreMap: Record<string, number> = {};
         segment.criteria.forEach((crit, idx) => {
           const critVar = idx === 0 ? 0.5 : idx === 1 ? -0.2 : 0.1;
-          const score = Math.min(99.5, Math.max(75, Math.round((baseScore + delta + critVar) * 2) / 2));
+          const score = Math.min(99.5, Math.max(75, Math.round((baseScore + catDelta + judgeDelta + critVar) * 2) / 2));
           scoreMap[crit.id] = score;
         });
 
@@ -385,14 +483,12 @@ export function generateInitialScores(): ScoreEntry[] {
     });
   });
 
-  // For final Q&A, let Judge 1 and Judge 2 already submit a few candidate scores, 
-  // while Judge 3, 4, 5 are still in progress, providing a live event dynamic!
-  const finalSeg = initialSegments[3];
-  const top5 = initialContestants.filter(c => c.status === 'finalist');
+  // For Coronation Q & A, seed Judge 1 ballots for the top two finalists so live scoring is in progress
+  const finalSeg = initialSegments.find((s) => s.id === 'seg_final_qa')!;
+  const top5 = initialContestants.filter((c) => c.status === 'finalist');
 
-  // Judge 1 submitted for candidate 1 & 2
   [top5[0], top5[1]].forEach((c, idx) => {
-    const j = judges[0];
+    const j = coronationJudges[0];
     const scoreMap: Record<string, number> = {
       crit_qa_1: idx === 0 ? 96.5 : 95.0,
       crit_qa_2: idx === 0 ? 95.0 : 96.0,
@@ -425,7 +521,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     userName: 'Victoria Sterling',
     userRole: 'admin',
     action: 'SEGMENT_LOCKED',
-    details: 'Locked Swimwear & Fitness preliminary round after all 5 judges submitted ballots.',
+    details: 'Locked all 4 Pre-Pageant categories (35% total weight) after 2 Pre-Pageant judge ballots were verified.',
     hash: '0x8f2a93c7'
   },
   {
@@ -435,7 +531,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     userName: 'Arthur Pendelton, CPA',
     userRole: 'auditor',
     action: 'AUDITOR_CERTIFIED',
-    details: 'Audited and certified Evening Gown results. All judge signatures verified with zero discrepancy.',
+    details: 'Certified Pre-Pageant results (Casual Wear, Advocacy, Talent, Sportswear). Zero discrepancies found.',
     hash: '0x3e1b74a1'
   },
   {
@@ -444,8 +540,8 @@ export const initialAuditLogs: AuditLogEntry[] = [
     userId: 'user_admin',
     userName: 'Victoria Sterling',
     userRole: 'admin',
-    action: 'PHASE_ADVANCED',
-    details: 'Tabulated Top 10 cut and advanced candidates to Advocacy round.',
+    action: 'SEGMENT_LOCKED',
+    details: 'Locked Coronation Production Number, Swimwear, Theme Wear (Futuristic), and Formal Wear segments.',
     hash: '0x99dc45b2'
   },
   {
@@ -455,7 +551,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     userName: 'Victoria Sterling',
     userRole: 'admin',
     action: 'PHASE_ADVANCED',
-    details: 'Advanced Top 5 Finalists to the Final Q&A Round.',
+    details: 'Opened Coronation Night Q & A (10%) for live judging.',
     hash: '0x5c72e0fa'
   }
 ];

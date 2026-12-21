@@ -100,7 +100,7 @@ export const HeaderNav: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsConfigModalOpen(true)}
-                title="Customize Pageant, Judges (1-5), and Candidates"
+                title="Customize Pageant, Judge Panels, and Candidates"
                 className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all"
               >
                 <Settings className="w-3.5 h-3.5" />
@@ -165,7 +165,7 @@ export const HeaderNav: React.FC = () => {
                   {currentUser.role === 'admin'
                     ? 'Tabulator'
                     : currentUser.role === 'judge'
-                    ? `Judge ${currentUser.judgeNumber || ''}`
+                    ? `${currentUser.eventStage === 'pre_pageant' ? 'Pre' : 'Coro'} Judge #${currentUser.judgeNumber || ''}`
                     : currentUser.role === 'auditor'
                     ? 'Auditor'
                     : 'Emcee'}

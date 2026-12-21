@@ -27,6 +27,8 @@ export const OrganizerDashboard: React.FC = () => {
     segments,
     scores,
     judges,
+    prePageantJudges,
+    coronationJudges,
     activeSegment,
     setActiveSegment,
     toggleSegmentLock,
@@ -48,6 +50,18 @@ export const OrganizerDashboard: React.FC = () => {
   const [isCandidateModalOpen, setIsCandidateModalOpen] = useState(false);
   const [editingCandidate, setEditingCandidate] = useState<Contestant | null>(null);
   const currentViewSegment = segments.find((s) => s.id === selectedSegmentId) || activeSegment;
+  const prePageantSegments = segments.filter((s) => s.eventStage === 'pre_pageant');
+  const coronationSegments = segments.filter((s) => s.eventStage !== 'pre_pageant');
+  const prePageantWeight = prePageantSegments.reduce((sum, s) => sum + s.weight, 0);
+  const coronationWeight = coronationSegments.reduce((sum, s) => sum + s.weight, 0);
+  const isCurrentPrePageant = currentViewSegment.eventStage === 'pre_pageant';
+  const stageJudges = isCurrentPrePageant ? prePageantJudges : coronationJudges;
+
+  React.useEffect(() => {
+    if (!segments.some((s) => s.id === selectedSegmentId) && activeSegment) {
+      setSelectedSegmentId(activeSegment.id);
+    }
+  }, [segments, selectedSegmentId, activeSegment]);
 
   const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
   const divisionContestants = contestants.filter(
@@ -56,14 +70,14 @@ export const OrganizerDashboard: React.FC = () => {
   const femaleCount = femaleRankings.length;
   const maleCount = maleRankings.length;
 
-  // Calculate judge completion status for this segment & active division
+  // Calculate judge completion status for this segment & active division (using ONLY judges logged for this event night)
   const applicableContestants = divisionContestants.filter((c) => {
     if (currentViewSegment.phase === 'top5') return c.status === 'finalist';
     return true;
   });
   const applicableIds = new Set(applicableContestants.map((c) => c.id));
 
-  const judgeProgress = judges.map((j) => {
+  const judgeProgress = stageJudges.map((j) => {
     const judgeScores = scores.filter(
       (s) =>
         s.judgeId === j.id &&
@@ -84,6 +98,14 @@ export const OrganizerDashboard: React.FC = () => {
   });
 
   const allJudgesFinished = judgeProgress.length > 0 && applicableContestants.length > 0 && judgeProgress.every((jp) => jp.isFinished);
+  const judgeGridClass =
+    stageJudges.length <= 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : stageJudges.length === 3
+      ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+      : stageJudges.length === 4
+      ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
 
   const handleExportCSV = () => {
     sounds.playTap();
@@ -116,7 +138,7 @@ export const OrganizerDashboard: React.FC = () => {
             className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-lg shadow-amber-400/20 transition-all"
           >
             <Settings2 className="w-4 h-4" />
-            <span>Customize Pageant & Judges ({eventConfig.judgeCount || 5})</span>
+            <span>Customize Pageant & Judges ({prePageantJudges.length} Pre · {coronationJudges.length} Coro)</span>
           </button>
           <button
             type="button"
@@ -231,18 +253,31 @@ export const OrganizerDashboard: React.FC = () => {
           </label>
           <div className="flex items-center gap-2">
             <select
-              value={selectedSegmentId}
+              value={currentViewSegment.id}
               onChange={(e) => {
                 setSelectedSegmentId(e.target.value);
                 setActiveSegment(e.target.value);
               }}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
             >
-              {segments.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.weight}%) {s.isLocked ? '🔒' : '✓'}
-                </option>
-              ))}
+              {prePageantSegments.length > 0 && (
+                <optgroup label={`Pre-Pageant (${prePageantWeight}%)`}>
+                  {prePageantSegments.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.weight}%) {s.isLocked ? '🔒' : '✓'}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {coronationSegments.length > 0 && (
+                <optgroup label={`Coronation Night (${coronationWeight}%)`}>
+                  {coronationSegments.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.weight}%) {s.isLocked ? '🔒' : '✓'}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <button
               type="button"
@@ -318,23 +353,44 @@ export const OrganizerDashboard: React.FC = () => {
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-semibold text-base text-slate-100">
-              Live Judge Submission Status · {divisionLabel} · {currentViewSegment.name}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                  isCurrentPrePageant
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                    : 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                }`}
+              >
+                {isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation'}
+              </span>
+              <h3 className="font-semibold text-base text-slate-100">
+                Live Judge Submission Status · {divisionLabel} · {currentViewSegment.name}
+              </h3>
+            </div>
             <p className="text-xs text-slate-400">
-              {applicableContestants.length === 0
+              {stageJudges.length === 0
+                ? `No judges checked in for ${isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation Night'} yet.`
+                : applicableContestants.length === 0
                 ? `Add candidates to the ${divisionLabel} to begin tracking ballots.`
                 : allJudgesFinished
-                ? `All ${judges.length} judges have submitted certified ${divisionLabel} ballots for this round.`
-                : `Waiting for remaining ${divisionLabel} judge ballots before locking segment.`}
+                ? `All ${stageJudges.length} ${isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation'} ${stageJudges.length === 1 ? 'judge has' : 'judges have'} submitted certified ${divisionLabel} ballots for this round.`
+                : `Tracking ${stageJudges.length} logged ${isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation'} ${stageJudges.length === 1 ? 'judge' : 'judges'} before locking segment.`}
             </p>
           </div>
           <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-800 text-slate-300">
-            {applicableContestants.length} Candidates Required
+            {stageJudges.length} {isCurrentPrePageant ? 'Pre' : 'Coro'} {stageJudges.length === 1 ? 'Judge' : 'Judges'} · {applicableContestants.length} Candidates
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {judgeProgress.length === 0 ? (
+          <div className="p-5 rounded-xl border border-dashed border-slate-700 text-center text-xs text-slate-400">
+            No judges have logged in for {isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation Night'} yet. Judges can check in directly from the Judge Tablet, or you can add them in{' '}
+            <button type="button" onClick={() => setIsConfigModalOpen(true)} className="text-amber-400 underline font-semibold">
+              Pageant Setup
+            </button>.
+          </div>
+        ) : (
+        <div className={`grid ${judgeGridClass} gap-3`}>
           {judgeProgress.map(({ judge, completedCount, totalRequired, isFinished, percentage }) => (
             <div
               key={judge.id}
@@ -378,6 +434,7 @@ export const OrganizerDashboard: React.FC = () => {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* High-Density Tabulation Matrix Table */}
@@ -385,7 +442,7 @@ export const OrganizerDashboard: React.FC = () => {
         <div className="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold text-lg text-slate-100">
-              Detailed Tabulation Matrix · {divisionLabel} · {currentViewSegment.name}
+              Detailed Tabulation Matrix · {divisionLabel} · {isCurrentPrePageant ? 'Pre-Pageant' : 'Coronation'} — {currentViewSegment.name}
             </h3>
             <p className="text-xs text-slate-400">
               System: <span className="font-medium text-amber-400 capitalize">{eventConfig.rankingSystem.replace(/_/g, ' ')}</span>
@@ -410,9 +467,9 @@ export const OrganizerDashboard: React.FC = () => {
                 <th className="px-4 py-3 font-semibold">No.</th>
                 <th className="px-4 py-3 font-semibold">Candidate</th>
                 <th className="px-4 py-3 font-semibold">Representing</th>
-                {judges.map((j) => (
+                {stageJudges.map((j) => (
                   <th key={j.id} className="px-3 py-3 text-right font-semibold whitespace-nowrap">
-                    J{j.judgeNumber} <span className="text-[10px] text-slate-400 lowercase font-sans">({j.name.split(' ')[0]})</span>
+                    {isCurrentPrePageant ? 'P' : 'C'}{j.judgeNumber} <span className="text-[10px] text-slate-400 lowercase font-sans">({j.name.split(' ')[0]})</span>
                   </th>
                 ))}
                 <th className="px-4 py-3 text-right font-bold text-amber-400">Round Avg</th>
@@ -422,7 +479,7 @@ export const OrganizerDashboard: React.FC = () => {
             <tbody className="divide-y divide-slate-800 font-sans">
               {tabulationRankings.length === 0 ? (
                 <tr>
-                  <td colSpan={judges.length + 6} className="px-4 py-10 text-center text-slate-400 text-xs">
+                  <td colSpan={stageJudges.length + 6} className="px-4 py-10 text-center text-slate-400 text-xs">
                     No candidates entered in the {divisionLabel} yet. Click{' '}
                     <button
                       type="button"
@@ -439,7 +496,7 @@ export const OrganizerDashboard: React.FC = () => {
                 </tr>
               ) : tabulationRankings.map((row) => {
                 const segInfo = row.segmentScores[currentViewSegment.id];
-                const scoresList = judges
+                const scoresList = stageJudges
                   .map((j) => segInfo?.judgeScores[j.id])
                   .filter((v): v is number => typeof v === 'number');
 
@@ -493,8 +550,8 @@ export const OrganizerDashboard: React.FC = () => {
                       {row.contestant.representing}
                     </td>
 
-                    {/* Judge Individual Columns */}
-                    {judges.map((j) => {
+                    {/* Judge Individual Columns (Scoped to Active Event Stage Panel) */}
+                    {stageJudges.map((j) => {
                       const val = segInfo?.judgeScores[j.id];
                       const isMin = val === minVal && minVal !== -1;
                       const isMax = val === maxVal && maxVal !== -1;

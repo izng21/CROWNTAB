@@ -199,7 +199,7 @@
     },
     "JudgeSeat": {
       "title": "JudgeSeat",
-      "description": "Configured judge seat on the pageant board (1 to 7 seats).",
+      "description": "Judge checked in or registered for either the Pre-Pageant or Coronation Night panel.",
       "type": "object",
       "properties": {
         "id": {
@@ -231,6 +231,10 @@
         },
         "judgeNumber": {
           "type": "number"
+        },
+        "eventStage": {
+          "type": "string",
+          "enum": ["pre_pageant", "coronation"]
         },
         "avatar": {
           "type": "string",
@@ -295,6 +299,11 @@
         "phase": {
           "type": "string",
           "enum": ["preliminaries", "top10", "top5", "final_coronation"]
+        },
+        "eventStage": {
+          "type": "string",
+          "enum": ["pre_pageant", "coronation"],
+          "description": "High-level competition night grouping (Pre-Pageant or Coronation)"
         },
         "order": {
           "type": "number"
