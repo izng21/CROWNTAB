@@ -474,6 +474,65 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     sounds.setMuted(muted);
   }, []);
 
+  // Commit seeded/reset scores grouped by (segmentId, judgeId) in small chunks so each
+  // Firestore writeBatch stays well under the 20 get()/exists() rules lookup limit.
+  const commitScoreBatches = useCallback(
+    async (scoreEntries: ScoreEntry[], ownerUid: string, authorUid: string) => {
+      const grouped = new Map<string, ScoreEntry[]>();
+      scoreEntries.forEach((s) => {
+        const key = `${s.segmentId}__${s.judgeId}`;
+        const list = grouped.get(key);
+        if (list) list.push(s);
+        else grouped.set(key, [s]);
+      });
+
+      const MAX_SCORES_PER_BATCH = 10; // 1 pageant + 1 segment + 1 judge + <=10 contestants = <=13 lookups
+      const chunks: ScoreEntry[][] = [];
+      grouped.forEach((list) => {
+        for (let i = 0; i < list.length; i += MAX_SCORES_PER_BATCH) {
+          chunks.push(list.slice(i, i + MAX_SCORES_PER_BATCH));
+        }
+      });
+
+      const CONCURRENCY = 5;
+      for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+        const wave = chunks.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          wave.map(async (chunk) => {
+            const batch = writeBatch(db);
+            chunk.forEach((s) => {
+              const payload: Record<string, unknown> = {
+                id: s.id,
+                pageantId: DEFAULT_PAGEANT_ID,
+                ownerId: ownerUid,
+                authorUid,
+                judgeId: s.judgeId,
+                judgeName: s.judgeName,
+                judgeNumber: s.judgeNumber,
+                contestantId: s.contestantId,
+                segmentId: s.segmentId,
+                scores: s.scores,
+                totalScore: Math.min(100, Math.max(0, s.totalScore)),
+                submittedAt: s.submittedAt,
+                status: s.status,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              };
+              if (s.remarks) payload.remarks = s.remarks;
+              const cleanSig = sanitizeSignature(s.digitalSignature);
+              if (cleanSig) payload.digitalSignature = cleanSig;
+              if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
+
+              batch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
+            });
+            await batch.commit();
+          })
+        );
+      }
+    },
+    []
+  );
+
   // Seed default pageant data into Firestore cleanly in sequential batches
   const seedDefaultPageantInFirestore = useCallback(async (ownerUid: string) => {
     const pageantRef = doc(db, 'pageants', DEFAULT_PAGEANT_ID);
@@ -592,43 +651,14 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       handleFirestoreError(error, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/seed_batch1`);
     }
 
-    // Batch 2+: Initial Scores chunked to stay safely under Firestore's 500-write batch limit
+    // Batch 2+: Initial Scores grouped by (segmentId, judgeId) to stay under rules lookup limits
     try {
       const seededScores = generateInitialScores();
-      const CHUNK_SIZE = 400;
-      for (let i = 0; i < seededScores.length; i += CHUNK_SIZE) {
-        const chunkBatch = writeBatch(db);
-        seededScores.slice(i, i + CHUNK_SIZE).forEach((s) => {
-          const payload: Record<string, unknown> = {
-            id: s.id,
-            pageantId: DEFAULT_PAGEANT_ID,
-            ownerId: ownerUid,
-            authorUid: ownerUid,
-            judgeId: s.judgeId,
-            judgeName: s.judgeName,
-            judgeNumber: s.judgeNumber,
-            contestantId: s.contestantId,
-            segmentId: s.segmentId,
-            scores: s.scores,
-            totalScore: Math.min(100, Math.max(0, s.totalScore)),
-            submittedAt: s.submittedAt,
-            status: s.status,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          };
-          if (s.remarks) payload.remarks = s.remarks;
-          const cleanSig = sanitizeSignature(s.digitalSignature);
-          if (cleanSig) payload.digitalSignature = cleanSig;
-          if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
-
-          chunkBatch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
-        });
-        await chunkBatch.commit();
-      }
+      await commitScoreBatches(seededScores, ownerUid, ownerUid);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/scores`);
     }
-  }, []);
+  }, [commitScoreBatches]);
 
   // Upsert User Profile & Bootstrap Pageant on Auth Change
   // Judges do NOT require Google Sign-In; they connect read-only to published pageant docs + ballot submission.
@@ -728,20 +758,24 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           handleFirestoreError(err, OperationType.WRITE, `users/${fbUser.uid}/private/info`);
         }
 
-        // 3. Check or seed default pageant
+        // 3. Check or seed default pageant (separate try/catch so seed errors aren't wrapped as GET)
         const pageantRef = doc(db, 'pageants', DEFAULT_PAGEANT_ID);
+        let pageantExists = false;
         let resolvedOwnerId = fbUser.uid;
         try {
           const pageantSnap = await getDoc(pageantRef);
-          if (!pageantSnap.exists()) {
-            await seedDefaultPageantInFirestore(fbUser.uid);
-            resolvedOwnerId = fbUser.uid;
-          } else {
+          pageantExists = pageantSnap.exists();
+          if (pageantExists) {
             const data = pageantSnap.data();
             resolvedOwnerId = typeof data?.ownerId === 'string' ? data.ownerId : fbUser.uid;
           }
         } catch (err) {
           handleFirestoreError(err, OperationType.GET, `pageants/${DEFAULT_PAGEANT_ID}`);
+        }
+
+        if (!pageantExists) {
+          await seedDefaultPageantInFirestore(fbUser.uid);
+          resolvedOwnerId = fbUser.uid;
         }
 
         setPageantOwnerId(resolvedOwnerId);
@@ -2099,34 +2133,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
           await restoreBatch1.commit();
 
           const restoreScores = generateInitialScores();
-          for (let i = 0; i < restoreScores.length; i += CHUNK_SIZE) {
-            const restoreScoreBatch = writeBatch(db);
-            restoreScores.slice(i, i + CHUNK_SIZE).forEach((s) => {
-              const payload: Record<string, unknown> = {
-                id: s.id,
-                pageantId: DEFAULT_PAGEANT_ID,
-                ownerId: targetOwnerId,
-                authorUid: authUser.uid,
-                judgeId: s.judgeId,
-                judgeName: s.judgeName,
-                judgeNumber: s.judgeNumber,
-                contestantId: s.contestantId,
-                segmentId: s.segmentId,
-                scores: s.scores,
-                totalScore: Math.min(100, Math.max(0, s.totalScore)),
-                submittedAt: s.submittedAt,
-                status: s.status,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-              };
-              if (s.remarks) payload.remarks = s.remarks;
-              const cleanSig = sanitizeSignature(s.digitalSignature);
-              if (cleanSig) payload.digitalSignature = cleanSig;
-              if (s.signatureTimestamp) payload.signatureTimestamp = s.signatureTimestamp;
-              restoreScoreBatch.set(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores', s.id), payload);
-            });
-            await restoreScoreBatch.commit();
-          }
+          await commitScoreBatches(restoreScores, targetOwnerId, authUser.uid);
         } catch (err) {
           handleFirestoreError(err, OperationType.WRITE, `pageants/${DEFAULT_PAGEANT_ID}/reset`);
         }
@@ -2134,7 +2141,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     sounds.playTap();
-  }, [authUser, isOnline, isBootstrappedAdmin, currentUser]);
+  }, [authUser, isOnline, isBootstrappedAdmin, currentUser, commitScoreBatches]);
 
   // Judges are dynamically determined by who has logged/registered for Pre-Pageant & Coronation
   const prePageantJudges = useMemo(
