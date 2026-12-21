@@ -61,6 +61,7 @@ interface PageantContextType {
   setDemoBypass: (bypass: boolean) => void;
   signInWithGoogle: (targetUser?: User) => Promise<void>;
   signOutUser: () => Promise<void>;
+  clearAuthError: () => void;
 
   // Core Domain State
   currentUser: User;
@@ -985,6 +986,10 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [authReady, authUser, pageantReady, cloudPageantExists, pageantOwnerId, isBootstrappedAdmin]);
 
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
   const signInWithGoogle = useCallback(async (targetUser?: User) => {
     setAuthError(null);
     pendingAuthTargetUserRef.current = targetUser || null;
@@ -993,7 +998,23 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setDemoBypass(false);
     } catch (err) {
       pendingAuthTargetUserRef.current = null;
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed or was cancelled.';
+      const code = (err as { code?: string })?.code || '';
+      let msg: string;
+      if (code === 'auth/popup-blocked') {
+        msg = 'Google Sign-In popup was blocked by your browser. Allow popups for this site or open the app in a new tab and try again.';
+      } else if (code === 'auth/popup-closed-by-user') {
+        msg = 'Google Sign-In popup was closed before completing login. Please try again.';
+      } else if (code === 'auth/unauthorized-domain') {
+        msg = 'This domain is not authorized for Google Sign-In. Add the current site domain in Firebase Console → Authentication → Settings → Authorized domains.';
+      } else if (code === 'auth/cancelled-popup-request') {
+        msg = 'Another sign-in popup was already opened. Please close extra popups and try again.';
+      } else if (code === 'auth/network-request-failed') {
+        msg = 'Network error during Google Sign-In. Check your internet connection and try again.';
+      } else if (code === 'auth/operation-not-allowed') {
+        msg = 'Google Sign-In is not enabled for this Firebase project. Enable Google in Firebase Console → Authentication → Sign-in method.';
+      } else {
+        msg = err instanceof Error ? err.message : 'Google Sign-In failed or was cancelled.';
+      }
       setAuthError(msg);
       throw err;
     }
@@ -1004,7 +1025,10 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     pendingAuthTargetUserRef.current = null;
     await signOutFirebase();
     setDemoBypass(false);
-    const defaultJudge = initialUsers.find((u) => u.id === 'user_judge_1') || initialUsers[0];
+    const defaultJudge =
+      initialUsers.find((u) => u.role === 'judge' && u.eventStage !== 'pre_pageant') ||
+      initialUsers.find((u) => u.role === 'judge') ||
+      initialUsers[0];
     setCurrentUser(defaultJudge);
     setActiveView('judge_pad');
   }, [setDemoBypass]);
@@ -2184,6 +2208,7 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setDemoBypass,
         signInWithGoogle,
         signOutUser,
+        clearAuthError,
         currentUser,
         setCurrentUser: setCurrentUserSafe,
         users,

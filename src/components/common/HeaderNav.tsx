@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { usePageant } from '../../context/PageantContext';
 import { useTheme } from '../../context/ThemeContext';
-import { Crown, User, Volume2, VolumeX, RefreshCw, Settings, LogIn, LogOut, Sun, Moon } from 'lucide-react';
+import { Crown, User, Volume2, VolumeX, RefreshCw, Settings, LogIn, LogOut, Sun, Moon, Loader2, X, AlertCircle } from 'lucide-react';
 import { RoleSwitchModal } from '../modals/RoleSwitchModal';
 import { PageantConfigModal } from '../modals/PageantConfigModal';
 import { sounds } from '../../utils/soundEffects';
@@ -9,6 +9,8 @@ import { sounds } from '../../utils/soundEffects';
 export const HeaderNav: React.FC = () => {
   const {
     authUser,
+    authError,
+    clearAuthError,
     isOrganizerAuthenticated,
     signInWithGoogle,
     signOutUser,
@@ -25,7 +27,20 @@ export const HeaderNav: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const isJudgeView = !isOrganizerAuthenticated || currentUser.role === 'judge';
+
+  const handleOrganizerLogin = async () => {
+    if (isSigningIn) return;
+    setIsSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } catch {
+      // Error is displayed inline below the header via authError
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
 
   // Judges ONLY see Leaderboard and Candidate Profiles / Scoring
   const judgeNavLinks = [
@@ -189,15 +204,13 @@ export const HeaderNav: React.FC = () => {
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  sounds.playTap();
-                  void signInWithGoogle();
-                }}
+                disabled={isSigningIn}
+                onClick={() => void handleOrganizerLogin()}
                 title="Head Tabulator & Organizer Sign In (Judges do not need to log in)"
-                className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60"
               >
-                <LogIn className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Organizer Login</span>
+                {isSigningIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogIn className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{isSigningIn ? 'Signing in...' : 'Organizer Login'}</span>
               </button>
             )}
           </div>
@@ -226,6 +239,26 @@ export const HeaderNav: React.FC = () => {
             );
           })}
         </div>
+
+        {/* Visible Auth Error Feedback (e.g. popup blocked or unauthorized domain) */}
+        {authError && !isRoleModalOpen && (
+          <div className="bg-rose-950/90 border-t border-rose-500/40 px-4 py-2.5 text-xs text-rose-100">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span className="truncate sm:whitespace-normal">{authError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                className="p-1 rounded-lg hover:bg-rose-900/60 text-rose-300 shrink-0"
+                aria-label="Dismiss login message"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       <RoleSwitchModal
