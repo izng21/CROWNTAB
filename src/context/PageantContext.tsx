@@ -29,6 +29,7 @@ import {
   Contestant,
   ContestantDivision,
   EventStage,
+  Criterion,
   Segment,
   ScoreEntry,
   EventConfig,
@@ -88,7 +89,16 @@ interface PageantContextType {
   updateJudge: (judgeId: string, updates: Partial<User>) => void;
   deleteJudge: (judgeId: string) => void;
   deleteContestant: (id: string) => void;
+  addSegment: (input: {
+    name: string;
+    subtitle?: string;
+    eventStage: EventStage;
+    weight: number;
+    phase?: CompetitionPhase;
+    criteria?: Criterion[];
+  }) => Segment;
   updateSegment: (segmentId: string, updates: Partial<Segment>) => void;
+  deleteSegment: (segmentId: string) => void;
   allUsers: User[];
 
   // Operational Actions
@@ -1878,6 +1888,116 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [contestants, scores, authUser, isOnline, addAuditLog]
   );
 
+  const addSegment = useCallback(
+    (input: {
+      name: string;
+      subtitle?: string;
+      eventStage: EventStage;
+      weight: number;
+      phase?: CompetitionPhase;
+      criteria?: Criterion[];
+    }): Segment => {
+      const stage = normalizeEventStage(input.eventStage);
+      const id = `seg_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const trimmedName = (input.name.trim() || 'New Competition Category').slice(0, 100);
+      const trimmedSubtitle = (
+        input.subtitle?.trim() ||
+        `${stage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'} · Custom Scoring Category`
+      ).slice(0, 200);
+      const safeWeight = Math.min(100, Math.max(0, Number.isFinite(input.weight) ? input.weight : 0));
+      const safePhase: CompetitionPhase = input.phase || 'preliminaries';
+      const defaultCriteria: Criterion[] = [
+        {
+          id: `crit_${id}_1`,
+          name: 'Stage Presence & Poise',
+          description: 'Confidence, posture, grace, and overall command of the stage',
+          weight: 40,
+          minScore: 60,
+          maxScore: 100,
+          step: 0.5
+        },
+        {
+          id: `crit_${id}_2`,
+          name: 'Execution & Confidence',
+          description: 'Preparation, presentation quality, and composure',
+          weight: 35,
+          minScore: 60,
+          maxScore: 100,
+          step: 0.5
+        },
+        {
+          id: `crit_${id}_3`,
+          name: 'Overall Impact',
+          description: 'Audience engagement, charm, and lasting impression',
+          weight: 25,
+          minScore: 60,
+          maxScore: 100,
+          step: 0.5
+        }
+      ];
+      const safeCriteria =
+        Array.isArray(input.criteria) && input.criteria.length > 0
+          ? input.criteria.slice(0, 10).map((c, idx) => ({
+              ...c,
+              id: c.id || `crit_${id}_${idx + 1}`,
+              name: c.name.trim() || `Criterion ${idx + 1}`,
+              description: c.description || '',
+              weight: Math.min(100, Math.max(0, Number(c.weight) || 0)),
+              minScore: Number.isFinite(c.minScore) ? c.minScore : 60,
+              maxScore: Number.isFinite(c.maxScore) ? c.maxScore : 100,
+              step: Number.isFinite(c.step) && c.step > 0 ? c.step : 0.5
+            }))
+          : defaultCriteria;
+
+      const newSegment: Segment = {
+        id,
+        name: trimmedName,
+        subtitle: trimmedSubtitle,
+        weight: safeWeight,
+        isLocked: false,
+        phase: safePhase,
+        eventStage: stage,
+        criteria: safeCriteria
+      };
+
+      const nextOrder = segments.length;
+      setSegments((prev) => {
+        const next = [...prev, newSegment];
+        broadcastEvent('SEGMENTS_UPDATE', next);
+        return next;
+      });
+
+      if (authUser && isOnline && (isBootstrappedAdmin || ownerIdRef.current === authUser.uid)) {
+        const targetOwnerId = ownerIdRef.current || authUser.uid;
+        const segPath = `pageants/${DEFAULT_PAGEANT_ID}/segments/${id}`;
+        void setDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'segments', id), {
+          id: newSegment.id,
+          pageantId: DEFAULT_PAGEANT_ID,
+          ownerId: targetOwnerId,
+          name: newSegment.name,
+          subtitle: newSegment.subtitle,
+          weight: newSegment.weight,
+          isLocked: false,
+          phase: newSegment.phase,
+          eventStage: stage,
+          order: nextOrder,
+          criteria: newSegment.criteria,
+          isPublished: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }).catch((err) => handleFirestoreError(err, OperationType.CREATE, segPath));
+      }
+
+      addAuditLog(
+        'PAGEANT_CONFIG_UPDATED',
+        `Added ${stage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'} segment: ${newSegment.name} (${newSegment.weight}%).`
+      );
+      sounds.playTap();
+      return newSegment;
+    },
+    [segments.length, authUser, isOnline, isBootstrappedAdmin, broadcastEvent, addAuditLog]
+  );
+
   const updateSegment = useCallback(
     (segmentId: string, updates: Partial<Segment>) => {
       setSegments((prev) => {
@@ -1907,6 +2027,68 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
       sounds.playTap();
     },
     [authUser, isOnline, broadcastEvent]
+  );
+
+  const deleteSegment = useCallback(
+    (segmentId: string) => {
+      if (segments.length <= 1) return;
+      const target = segments.find((s) => s.id === segmentId);
+      const remaining = segments.filter((s) => s.id !== segmentId);
+      if (remaining.length === 0) return;
+
+      const needsActiveSwitch = eventConfig.activeSegmentId === segmentId;
+      const fallbackActiveId = remaining[0].id;
+
+      setSegments(remaining);
+      setScores((prev) => prev.filter((sc) => sc.segmentId !== segmentId));
+      broadcastEvent('SEGMENTS_UPDATE', remaining);
+
+      if (needsActiveSwitch) {
+        setEventConfig((prev) => {
+          const next = { ...prev, activeSegmentId: fallbackActiveId };
+          broadcastEvent('CONFIG_UPDATE', next);
+          return next;
+        });
+      }
+
+      if (authUser && isOnline && (isBootstrappedAdmin || ownerIdRef.current === authUser.uid)) {
+        const segPath = `pageants/${DEFAULT_PAGEANT_ID}/segments/${segmentId}`;
+        void (async () => {
+          try {
+            const scoresQuery = query(
+              collection(db, 'pageants', DEFAULT_PAGEANT_ID, 'scores'),
+              where('segmentId', '==', segmentId)
+            );
+            const scoresSnap = await getDocs(scoresQuery);
+            const refsToDelete = [
+              doc(db, 'pageants', DEFAULT_PAGEANT_ID, 'segments', segmentId),
+              ...scoresSnap.docs.map((d) => d.ref)
+            ];
+            const CHUNK_SIZE = 400;
+            for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+              const batch = writeBatch(db);
+              refsToDelete.slice(i, i + CHUNK_SIZE).forEach((ref) => batch.delete(ref));
+              await batch.commit();
+            }
+            if (needsActiveSwitch) {
+              await updateDoc(doc(db, 'pageants', DEFAULT_PAGEANT_ID), {
+                activeSegmentId: fallbackActiveId,
+                updatedAt: serverTimestamp()
+              });
+            }
+          } catch (err) {
+            handleFirestoreError(err, OperationType.DELETE, segPath);
+          }
+        })();
+      }
+
+      addAuditLog(
+        'PAGEANT_CONFIG_UPDATED',
+        `Deleted segment: ${target?.name || segmentId}.`
+      );
+      sounds.playTap();
+    },
+    [segments, eventConfig.activeSegmentId, authUser, isOnline, isBootstrappedAdmin, broadcastEvent, addAuditLog]
   );
 
   // One-click preset loader for the official Pre-Pageant (35%) & Coronation (65%) 9-category structure
@@ -2238,7 +2420,9 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateJudge,
         deleteJudge,
         deleteContestant,
+        addSegment,
         updateSegment,
+        deleteSegment,
         allUsers: users,
         submitJudgeScore,
         syncOfflineQueue,

@@ -38,7 +38,9 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
     updateContestant,
     deleteContestant,
     segments,
+    addSegment,
     updateSegment,
+    deleteSegment,
     applyPrePageantCoronationTemplate
   } = usePageant();
 
@@ -62,6 +64,11 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
   const [newJudgeTitle, setNewJudgeTitle] = useState('');
   const [newJudgeStage, setNewJudgeStage] = useState<EventStage>('coronation');
   const [isAddingJudge, setIsAddingJudge] = useState(false);
+
+  // Add Segment inline form state
+  const [newSegmentName, setNewSegmentName] = useState('');
+  const [newSegmentStage, setNewSegmentStage] = useState<EventStage>('coronation');
+  const [newSegmentWeight, setNewSegmentWeight] = useState('10');
 
   // Status feedback
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
@@ -124,6 +131,37 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
     const label = j.eventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation';
     if (window.confirm(`Remove ${label} Judge #${j.judgeNumber} (${j.name}) from the panel?`)) {
       deleteJudge(j.id);
+    }
+  };
+
+  const handleAddSegment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newSegmentName.trim();
+    if (!trimmed) return;
+    const parsedWeight = Math.min(100, Math.max(0, parseFloat(newSegmentWeight) || 0));
+    const created = addSegment({
+      name: trimmed,
+      eventStage: newSegmentStage,
+      weight: parsedWeight
+    });
+    setNewSegmentName('');
+    setNewSegmentWeight('10');
+    setSavedFeedback(
+      `Added ${created.eventStage === 'pre_pageant' ? 'Pre-Pageant' : 'Coronation'} segment: ${created.name} (${created.weight}%)`
+    );
+    setTimeout(() => setSavedFeedback(null), 3000);
+  };
+
+  const handleDeleteSegment = (segId: string, segName: string) => {
+    if (segments.length <= 1) return;
+    if (
+      window.confirm(
+        `Delete segment "${segName}"? Any ballots recorded for this category will also be removed.`
+      )
+    ) {
+      deleteSegment(segId);
+      setSavedFeedback(`Removed segment: ${segName}`);
+      setTimeout(() => setSavedFeedback(null), 3000);
     }
   };
 
@@ -251,7 +289,7 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
             >
               <span className="flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5" />
-                <span>4. Competition Segments</span>
+                <span>4. Competition Segments ({segments.length})</span>
               </span>
               {activeTab === 'segments' && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
@@ -680,6 +718,8 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
               const coroTotal = coronationSegs.reduce((sum, s) => sum + s.weight, 0);
               const grandTotal = preTotal + coroTotal;
 
+              const canDeleteSegment = segments.length > 1;
+
               const renderSegmentCard = (seg: typeof segments[number]) => (
                 <div
                   key={seg.id}
@@ -706,16 +746,28 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
                         <option value="coronation">Coronation</option>
                       </select>
                     </div>
-                    <div className="w-full sm:w-28">
-                      <label className="text-[11px] text-slate-400 block mb-1">Weight (%)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={seg.weight}
-                        onChange={(e) => updateSegment(seg.id, { weight: parseFloat(e.target.value) || 0 })}
-                        className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono text-amber-300 focus:outline-none focus:border-amber-500 font-bold"
-                      />
+                    <div className="flex items-end gap-2">
+                      <div className="w-full sm:w-24">
+                        <label className="text-[11px] text-slate-400 block mb-1">Weight (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={seg.weight}
+                          onChange={(e) => updateSegment(seg.id, { weight: parseFloat(e.target.value) || 0 })}
+                          className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono text-amber-300 focus:outline-none focus:border-amber-500 font-bold"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSegment(seg.id, seg.name)}
+                        disabled={!canDeleteSegment}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 border border-transparent hover:border-rose-500/30 transition-colors disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                        title={canDeleteSegment ? `Delete ${seg.name}` : 'At least one competition segment is required'}
+                        aria-label={`Delete ${seg.name}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
@@ -752,6 +804,64 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
                     </button>
                   </div>
 
+                  {/* Add New Segment Form */}
+                  <div className="p-4 bg-slate-950/60 rounded-2xl border border-slate-800 space-y-3">
+                    <div>
+                      <h4 className="font-semibold text-sm text-slate-100">
+                        Add Competition Segment
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        New segments start with 3 balanced criteria (Stage Presence 40% · Execution 35% · Overall Impact 25%) and unlock automatically for scoring.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleAddSegment} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                      <div className="sm:col-span-5">
+                        <input
+                          type="text"
+                          value={newSegmentName}
+                          onChange={(e) => setNewSegmentName(e.target.value)}
+                          placeholder="Category name (e.g. National Costume) *"
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                          required
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <select
+                          value={newSegmentStage}
+                          onChange={(e) => setNewSegmentStage(e.target.value as EventStage)}
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                        >
+                          <option value="pre_pageant">Pre-Pageant</option>
+                          <option value="coronation">Coronation</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={newSegmentWeight}
+                          onChange={(e) => setNewSegmentWeight(e.target.value)}
+                          placeholder="Weight %"
+                          aria-label="New segment weight percentage"
+                          className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono text-amber-300 font-bold focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <button
+                          type="submit"
+                          disabled={!newSegmentName.trim()}
+                          className="w-full h-full px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
                   {/* Weight Summary Strip */}
                   <div className="grid grid-cols-3 gap-3">
                     <div className="p-3 rounded-xl bg-slate-950/70 border border-rose-500/25">
@@ -779,7 +889,7 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
                     </div>
                     {prePageantSegs.length === 0 ? (
                       <div className="p-4 rounded-xl border border-dashed border-slate-700 text-xs text-slate-400 text-center">
-                        No Pre-Pageant categories assigned yet. Click "Load Official 9-Category Schedule" or switch a category's Event Stage above.
+                        No Pre-Pageant categories assigned yet. Add one using the form above, switch a category's Event Stage, or load the official 9-category schedule.
                       </div>
                     ) : (
                       <div className="space-y-2.5">{prePageantSegs.map(renderSegmentCard)}</div>
@@ -795,7 +905,7 @@ export const PageantConfigModal: React.FC<PageantConfigModalProps> = ({ isOpen, 
                     </div>
                     {coronationSegs.length === 0 ? (
                       <div className="p-4 rounded-xl border border-dashed border-slate-700 text-xs text-slate-400 text-center">
-                        No Coronation categories assigned yet.
+                        No Coronation categories assigned yet. Add one using the form above or switch a category's Event Stage.
                       </div>
                     ) : (
                       <div className="space-y-2.5">{coronationSegs.map(renderSegmentCard)}</div>
