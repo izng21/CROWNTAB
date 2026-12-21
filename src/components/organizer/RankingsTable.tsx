@@ -80,7 +80,12 @@ export const RankingsTable: React.FC = () => {
     return mapped;
   }, [tabulationRankings, stageFilter]);
 
-  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
+  const divisionLabel =
+    activeDivision === 'all'
+      ? 'All Divisions'
+      : activeDivision === 'male'
+      ? 'Male Division'
+      : 'Female Division';
   const stageLabel =
     stageFilter === 'pre_pageant'
       ? `Pre-Pageant (${prePageantWeight}%)`
@@ -172,6 +177,29 @@ export const RankingsTable: React.FC = () => {
 
           {/* Division Switcher */}
           <div className="inline-flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTap();
+                setActiveDivision('all');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeDivision === 'all'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>All</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                  activeDivision === 'all'
+                    ? 'bg-slate-950/15 text-slate-950'
+                    : 'bg-amber-400/15 text-amber-400'
+                }`}
+              >
+                {femaleRankings.length + maleRankings.length}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -270,7 +298,7 @@ export const RankingsTable: React.FC = () => {
               <div className="md:order-2 bg-gradient-to-b from-amber-950/30 to-slate-900 border-2 border-amber-500/50 rounded-2xl p-6 flex flex-col justify-between relative shadow-2xl shadow-amber-500/10">
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md whitespace-nowrap">
                   <Crown className="w-3.5 h-3.5" />
-                  1st Place · {activeDivision === 'male' ? 'Male Leader' : 'Female Leader'}
+                  1st Place · {activeDivision === 'all' ? 'Overall Leader' : activeDivision === 'male' ? 'Male Leader' : 'Female Leader'}
                 </div>
                 <div className="flex flex-col items-center text-center mt-2">
                   <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-amber-400 mb-3 bg-slate-950 shadow-lg shadow-amber-500/20">
@@ -422,7 +450,20 @@ export const RankingsTable: React.FC = () => {
                             />
                           ) : null}
                           <div>
-                            <div className="font-semibold text-slate-100">{row.contestant.name}</div>
+                            <div className="font-semibold text-slate-100 flex items-center gap-1.5">
+                              <span>{row.contestant.name}</span>
+                              {activeDivision === 'all' && (
+                                <span
+                                  className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${
+                                    row.contestant.division === 'male'
+                                      ? 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                                      : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                  }`}
+                                >
+                                  {row.contestant.division === 'male' ? 'Male' : 'Female'}
+                                </span>
+                              )}
+                            </div>
                             {row.isDisplayTied && (
                               <span className="text-[10px] text-amber-400 font-mono">Tied Rank</span>
                             )}

@@ -49,6 +49,7 @@ export interface Segment {
 }
 
 export type ContestantDivision = 'female' | 'male';
+export type DivisionFilter = 'all' | ContestantDivision;
 
 export interface Contestant {
   id: string;

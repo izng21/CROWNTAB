@@ -28,6 +28,7 @@ import {
   User,
   Contestant,
   ContestantDivision,
+  DivisionFilter,
   EventStage,
   Criterion,
   Segment,
@@ -116,8 +117,8 @@ interface PageantContextType {
   resetDemoData: () => void;
 
   // Calculated Tabulations (Female & Male scored and ranked individually)
-  activeDivision: ContestantDivision;
-  setActiveDivision: (division: ContestantDivision) => void;
+  activeDivision: DivisionFilter;
+  setActiveDivision: (division: DivisionFilter) => void;
   tabulationRankings: TabulationSummaryRow[];
   femaleRankings: TabulationSummaryRow[];
   maleRankings: TabulationSummaryRow[];
@@ -458,15 +459,15 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeView, setActiveView] = useState<
     'judge_pad' | 'organizer_dashboard' | 'rankings' | 'audit_trail' | 'emcee_stage' | 'reports'
   >('judge_pad');
-  const [activeDivision, setActiveDivisionState] = useState<ContestantDivision>(() => {
+  const [activeDivision, setActiveDivisionState] = useState<DivisionFilter>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_DIVISION);
-      return saved === 'male' ? 'male' : 'female';
+      return saved === 'male' || saved === 'all' ? saved : 'female';
     } catch {
       return 'female';
     }
   });
-  const setActiveDivision = useCallback((division: ContestantDivision) => {
+  const setActiveDivision = useCallback((division: DivisionFilter) => {
     setActiveDivisionState(division);
     try {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_DIVISION, division);
@@ -2377,10 +2378,15 @@ export const PageantProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   }, [contestants, segments, scores, prePageantJudges, coronationJudges, eventConfig.rankingSystem]);
 
-  const tabulationRankings = useMemo<TabulationSummaryRow[]>(
-    () => (activeDivision === 'male' ? maleRankings : femaleRankings),
-    [activeDivision, femaleRankings, maleRankings]
-  );
+  const tabulationRankings = useMemo<TabulationSummaryRow[]>(() => {
+    if (activeDivision === 'male') return maleRankings;
+    if (activeDivision === 'female') return femaleRankings;
+    return [...femaleRankings, ...maleRankings].sort((a, b) => {
+      const diff = b.totalWeightedScore - a.totalWeightedScore;
+      if (Math.abs(diff) > 0.0001) return diff;
+      return a.contestant.number - b.contestant.number;
+    });
+  }, [activeDivision, femaleRankings, maleRankings]);
 
   return (
     <PageantContext.Provider

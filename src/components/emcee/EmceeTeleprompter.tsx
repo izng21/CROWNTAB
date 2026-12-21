@@ -3,6 +3,7 @@ import { usePageant } from '../../context/PageantContext';
 import { Crown, Sparkles, Mic, ChevronRight, ChevronLeft, Eye, Award, CheckCircle2 } from 'lucide-react';
 import { triggerConfetti } from '../../utils/confetti';
 import { sounds } from '../../utils/soundEffects';
+import { DivisionFilter } from '../../types/pageant';
 
 export const EmceeTeleprompter: React.FC = () => {
   const {
@@ -23,11 +24,16 @@ export const EmceeTeleprompter: React.FC = () => {
 
   const [activeCardIndex, setActiveCardIndex] = useState(0);
 
-  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
+  const divisionLabel =
+    activeDivision === 'all'
+      ? 'All Divisions'
+      : activeDivision === 'male'
+      ? 'Male Division'
+      : 'Female Division';
   const top3 = tabulationRankings.slice(0, 3);
   const currentCardContestant = tabulationRankings[activeCardIndex]?.contestant;
 
-  const handleDivisionSwitch = (division: 'female' | 'male') => {
+  const handleDivisionSwitch = (division: DivisionFilter) => {
     if (division === activeDivision) return;
     sounds.playTap();
     setActiveDivision(division);
@@ -82,6 +88,26 @@ export const EmceeTeleprompter: React.FC = () => {
       {/* Division Switcher for Separate Coronation Reveals */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => handleDivisionSwitch('all')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'all'
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'all'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-amber-400/15 text-amber-400'
+              }`}
+            >
+              {femaleRankings.length + maleRankings.length}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => handleDivisionSwitch('female')}
@@ -245,7 +271,11 @@ export const EmceeTeleprompter: React.FC = () => {
               <div className="text-center space-y-3 animate-in zoom-in-90 duration-500">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-md">
                   <Crown className="w-3.5 h-3.5" />
-                  {activeDivision === 'male' ? 'Crowned King' : 'Crowned Queen'}
+                  {activeDivision === 'all'
+                    ? 'Crowned Leader'
+                    : activeDivision === 'male'
+                    ? 'Crowned King'
+                    : 'Crowned Queen'}
                 </div>
                 <div className="w-24 h-24 rounded-full mx-auto overflow-hidden border-2 border-amber-400 shadow-xl shadow-amber-400/20 bg-slate-950">
                   {top3[0]?.contestant.photoUrl ? (

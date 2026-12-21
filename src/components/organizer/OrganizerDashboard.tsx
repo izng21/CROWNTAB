@@ -63,12 +63,19 @@ export const OrganizerDashboard: React.FC = () => {
     }
   }, [segments, selectedSegmentId, activeSegment]);
 
-  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
-  const divisionContestants = contestants.filter(
-    (c) => (c.division || 'female') === activeDivision
-  );
+  const divisionLabel =
+    activeDivision === 'all'
+      ? 'All Divisions'
+      : activeDivision === 'male'
+      ? 'Male Division'
+      : 'Female Division';
+  const divisionContestants =
+    activeDivision === 'all'
+      ? contestants
+      : contestants.filter((c) => (c.division || 'female') === activeDivision);
   const femaleCount = femaleRankings.length;
   const maleCount = maleRankings.length;
+  const totalCount = femaleCount + maleCount;
 
   // Calculate judge completion status for this segment & active division (using ONLY judges logged for this event night)
   const applicableContestants = divisionContestants.filter((c) => {
@@ -191,6 +198,30 @@ export const OrganizerDashboard: React.FC = () => {
             type="button"
             onClick={() => {
               sounds.playTap();
+              setActiveDivision('all');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'all'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'all'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-amber-400/15 text-amber-400'
+              }`}
+            >
+              {totalCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
               setActiveDivision('female');
             }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
@@ -238,7 +269,15 @@ export const OrganizerDashboard: React.FC = () => {
 
         <p className="text-xs text-slate-400">
           Viewing & exporting independent tabulation for{' '}
-          <strong className={activeDivision === 'male' ? 'text-blue-400' : 'text-rose-400'}>
+          <strong
+            className={
+              activeDivision === 'all'
+                ? 'text-amber-400'
+                : activeDivision === 'male'
+                ? 'text-blue-400'
+                : 'text-rose-400'
+            }
+          >
             {divisionLabel}
           </strong>
         </p>
@@ -539,6 +578,17 @@ export const OrganizerDashboard: React.FC = () => {
                           />
                         ) : null}
                         <span>{row.contestant.name}</span>
+                        {activeDivision === 'all' && (
+                          <span
+                            className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${
+                              row.contestant.division === 'male'
+                                ? 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                                : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                            }`}
+                          >
+                            {row.contestant.division === 'male' ? 'Male' : 'Female'}
+                          </span>
+                        )}
                         {row.isTied && (
                           <span className="text-[10px] text-amber-400 bg-amber-950/40 border border-amber-800 px-1.5 py-0.2 rounded font-mono">
                             TIED
@@ -613,7 +663,7 @@ export const OrganizerDashboard: React.FC = () => {
         }}
         contestantToEdit={editingCandidate}
         existingContestants={contestants}
-        defaultDivision={activeDivision}
+        defaultDivision={activeDivision === 'male' ? 'male' : 'female'}
       />
     </div>
   );

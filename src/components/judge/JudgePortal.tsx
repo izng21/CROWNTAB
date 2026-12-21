@@ -71,7 +71,12 @@ export const JudgePortal: React.FC = () => {
     () => contestants.filter((c) => c.division === 'male'),
     [contestants]
   );
-  const divisionContestants = activeDivision === 'male' ? maleContestants : femaleContestants;
+  const divisionContestants =
+    activeDivision === 'all'
+      ? contestants
+      : activeDivision === 'male'
+      ? maleContestants
+      : femaleContestants;
 
   const [selectedContestantId, setSelectedContestantId] = useState<string>(divisionContestants[0]?.id || '');
   const [isSigModalOpen, setIsSigModalOpen] = useState(false);
@@ -155,7 +160,13 @@ export const JudgePortal: React.FC = () => {
 
   const femaleScoredCount = femaleContestants.filter((c) => isContestantScored(c.id)).length;
   const maleScoredCount = maleContestants.filter((c) => isContestantScored(c.id)).length;
-  const divisionLabel = activeDivision === 'male' ? 'Male Division' : 'Female Division';
+  const totalScoredCount = femaleScoredCount + maleScoredCount;
+  const divisionLabel =
+    activeDivision === 'all'
+      ? 'All Divisions'
+      : activeDivision === 'male'
+      ? 'Male Division'
+      : 'Female Division';
 
   const handleSelectContestant = (c: Contestant) => {
     sounds.playTap();
@@ -493,9 +504,33 @@ export const JudgePortal: React.FC = () => {
         </div>
       )}
 
-      {/* Division Switcher Bar (Independent Female & Male Scoring) */}
+      {/* Division Switcher Bar (All, Female & Male Scoring) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl w-fit shadow-sm">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playTap();
+              setActiveDivision('all');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+              activeDivision === 'all'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/15'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                activeDivision === 'all'
+                  ? 'bg-slate-950/15 text-slate-950'
+                  : 'bg-amber-400/15 text-amber-400'
+              }`}
+            >
+              {totalScoredCount}/{contestants.length}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -546,8 +581,16 @@ export const JudgePortal: React.FC = () => {
         </div>
 
         <div className="text-xs text-slate-400">
-          Scoring independently for{' '}
-          <strong className={activeDivision === 'male' ? 'text-blue-400' : 'text-rose-400'}>
+          {activeDivision === 'all' ? 'Viewing ' : 'Scoring independently for '}
+          <strong
+            className={
+              activeDivision === 'all'
+                ? 'text-amber-400'
+                : activeDivision === 'male'
+                ? 'text-blue-400'
+                : 'text-rose-400'
+            }
+          >
             {divisionLabel}
           </strong>
         </div>
@@ -609,7 +652,20 @@ export const JudgePortal: React.FC = () => {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-mono text-amber-400 font-bold">#{c.number}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono text-amber-400 font-bold">#{c.number}</span>
+                      {activeDivision === 'all' && (
+                        <span
+                          className={`text-[9px] font-bold uppercase px-1 rounded ${
+                            c.division === 'male'
+                              ? 'bg-blue-500/15 text-blue-400'
+                              : 'bg-rose-500/15 text-rose-400'
+                          }`}
+                        >
+                          {c.division === 'male' ? 'M' : 'F'}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs font-semibold text-slate-100 truncate">{c.name}</div>
                     <div className="text-[10px] text-slate-400 truncate">{c.representing}</div>
                   </div>
@@ -1015,6 +1071,17 @@ export const JudgePortal: React.FC = () => {
                             />
                           ) : null}
                           <span>{row.contestant.name}</span>
+                          {activeDivision === 'all' && (
+                            <span
+                              className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${
+                                row.contestant.division === 'male'
+                                  ? 'bg-blue-500/15 text-blue-400 border-blue-400/35'
+                                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                              }`}
+                            >
+                              {row.contestant.division === 'male' ? 'Male' : 'Female'}
+                            </span>
+                          )}
                           {row.isTied && leaderboardStage === 'all' && (
                             <span className="text-[10px] text-amber-400 font-mono">Tied</span>
                           )}
